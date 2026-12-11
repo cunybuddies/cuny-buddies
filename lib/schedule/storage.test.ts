@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptySchedule } from "@/lib/schedule/model";
-import { saveSchedule } from "@/lib/schedule/storage";
+import { fetchSchedule, loadSchedule, saveSchedule } from "@/lib/schedule/storage";
 
-const fetchMock = vi.fn(async () => new Response(null, { status: 200 }));
+const fetchMock = vi.fn<typeof fetch>(async () => new Response(null, { status: 200 }));
 const store = new Map<string, string>();
 
 beforeEach(() => {
@@ -38,5 +38,66 @@ describe("saveSchedule", () => {
     fetchMock.mockRejectedValueOnce(new Error("offline"));
     expect(saveSchedule(emptySchedule("manual"))).toBe("saved");
     expect(store.has("cuny-buddies:schedule")).toBe(true);
+  });
+});
+
+describe("saveSchedule upload result", () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it("reports true when the account saved it", async () => {
+    const onUpload = vi.fn();
+    saveSchedule(emptySchedule("manual"), onUpload);
+    await settle();
+    expect(onUpload).toHaveBeenCalledWith(true);
+  });
+
+  it("reports false when the server refuses it", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 401 }));
+    const onUpload = vi.fn();
+    saveSchedule(emptySchedule("manual"), onUpload);
+    await settle();
+    expect(onUpload).toHaveBeenCalledWith(false);
+  });
+
+  it("reports false when the request fails", async () => {
+    fetchMock.mockRejectedValueOnce(new Error("offline"));
+    const onUpload = vi.fn();
+    saveSchedule(emptySchedule("manual"), onUpload);
+    await settle();
+    expect(onUpload).toHaveBeenCalledWith(false);
+  });
+
+  it("reports only the latest save", async () => {
+    fetchMock.mockRejectedValueOnce(new Error("offline"));
+    const first = vi.fn();
+    const second = vi.fn();
+    saveSchedule(emptySchedule("manual"), first);
+    saveSchedule(emptySchedule("manual"), second);
+    await settle();
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledWith(true);
+  });
+});
+
+describe("fetchSchedule", () => {
+  it("returns the account's schedule and keeps it in this browser", async () => {
+    const schedule = emptySchedule("manual");
+    fetchMock.mockResolvedValueOnce(Response.json({ schedule }));
+    expect(await fetchSchedule()).toEqual(schedule);
+    expect(fetchMock).toHaveBeenCalledWith("/api/schedule");
+    expect(loadSchedule()).toEqual(schedule);
+  });
+
+  it("returns null when the account has no schedule", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ schedule: null }));
+    expect(await fetchSchedule()).toBeNull();
+    expect(store.size).toBe(0);
+  });
+
+  it("returns null when signed out or offline", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ error: "Sign in" }, { status: 401 }));
+    expect(await fetchSchedule()).toBeNull();
+    fetchMock.mockRejectedValueOnce(new Error("offline"));
+    expect(await fetchSchedule()).toBeNull();
   });
 });
