@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { logout } from "@/app/actions/auth";
+import { clearSchedule } from "@/lib/schedule/storage";
 
 const nav: { href: string; label: string; icon: ReactNode }[] = [
   {
@@ -78,7 +79,7 @@ export default function Sidebar() {
         );
       })}
 
-      <form action={logout} className="mt-auto">
+      <form action={logout} onSubmit={clearSchedule} className="mt-auto">
         <button
           type="submit"
           className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-muted transition-colors hover:bg-surface hover:text-foreground"

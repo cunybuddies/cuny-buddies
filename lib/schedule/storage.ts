@@ -18,6 +18,16 @@ export function loadSchedule(): Schedule | null {
   }
 }
 
+// Run at logout, so the next person to sign in on this browser doesn't see
+// this schedule or save it to their own account.
+export function clearSchedule(): void {
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    // Nothing stored to clear.
+  }
+}
+
 // The account's schedule, also kept in this browser. Null when the account
 // has none, or when the request fails (signed out, offline).
 export async function fetchSchedule(): Promise<Schedule | null> {
