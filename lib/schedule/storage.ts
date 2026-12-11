@@ -1,5 +1,5 @@
-// Keeps the schedule in this browser, like the rest of onboarding, until
-// sign-in lets it save to the account (POST /api/schedule).
+// Keeps the schedule in this browser and sends a copy to the signed-in
+// account (POST /api/schedule).
 
 import { scheduleSchema, type Schedule } from "@/lib/schedule/model";
 
@@ -22,7 +22,14 @@ export function saveSchedule(schedule: Schedule): "saved" | "invalid" | "unavail
   const parsed = scheduleSchema.safeParse(schedule);
   if (!parsed.success) return "invalid";
   try {
-    localStorage.setItem(KEY, JSON.stringify(parsed.data));
+    const body = JSON.stringify(parsed.data);
+    localStorage.setItem(KEY, body);
+    // The browser copy is already saved, so a failed upload loses nothing here.
+    void fetch("/api/schedule", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body,
+    }).catch(() => {});
     return "saved";
   } catch {
     return "unavailable";
