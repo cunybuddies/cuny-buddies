@@ -20,7 +20,7 @@ import {
   type User,
 } from "@/lib/types";
 import { currentUser } from "@/lib/mock-data";
-import { parseSocialLines } from "@/lib/db/social-links";
+import { parseSocialLines } from "@/lib/social-links";
 
 const STORAGE_KEY = "cuny-buddies:profile";
 

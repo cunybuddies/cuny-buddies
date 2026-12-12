@@ -12,7 +12,7 @@ import {
 } from "@/lib/campuses";
 import { ACADEMIC_YEARS, isAcademicYear } from "@/lib/years";
 import { currentUser } from "@/lib/mock-data";
-import { normalizeSocialUrl } from "@/lib/db/social-links";
+import { normalizeSocialUrl } from "@/lib/social-links";
 import type { Gender, SocialLink, User } from "@/lib/types";
 
 const STORAGE_KEY = "cuny-buddies:profile";
