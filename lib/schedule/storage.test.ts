@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptySchedule } from "@/lib/schedule/model";
-import { fetchSchedule, loadSchedule, saveSchedule } from "@/lib/schedule/storage";
+import { clearSchedule, fetchSchedule, loadSchedule, saveSchedule } from "@/lib/schedule/storage";
 
 const fetchMock = vi.fn<typeof fetch>(async () => new Response(null, { status: 200 }));
 const store = new Map<string, string>();
@@ -12,6 +12,7 @@ beforeEach(() => {
   vi.stubGlobal("localStorage", {
     getItem: (key: string) => store.get(key) ?? null,
     setItem: (key: string, value: string) => void store.set(key, value),
+    removeItem: (key: string) => void store.delete(key),
   });
 });
 
@@ -99,5 +100,22 @@ describe("fetchSchedule", () => {
     expect(await fetchSchedule()).toBeNull();
     fetchMock.mockRejectedValueOnce(new Error("offline"));
     expect(await fetchSchedule()).toBeNull();
+  });
+});
+
+describe("clearSchedule", () => {
+  it("removes this browser's copy", () => {
+    saveSchedule(emptySchedule("manual"));
+    clearSchedule();
+    expect(loadSchedule()).toBeNull();
+  });
+
+  it("does not throw when storage is unavailable", () => {
+    vi.stubGlobal("localStorage", {
+      removeItem: () => {
+        throw new Error("blocked");
+      },
+    });
+    expect(() => clearSchedule()).not.toThrow();
   });
 });
