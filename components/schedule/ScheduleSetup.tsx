@@ -27,7 +27,7 @@ import {
 } from "@/lib/schedule/model";
 import { parseScheduleBuilder } from "@/lib/schedule/parse";
 import { ScheduleFileError, readPdfLines } from "@/lib/schedule/pdf";
-import { loadSchedule, saveSchedule } from "@/lib/schedule/storage";
+import { fetchSchedule, loadSchedule, saveSchedule } from "@/lib/schedule/storage";
 
 const SCHEDULE_BUILDER = "https://sb.cunyfirst.cuny.edu/criteria";
 const TIMES = Array.from({ length: (DAY_END - DAY_START) / 15 + 1 }, (_, i) => DAY_START + i * 15);
@@ -49,18 +49,27 @@ export default function ScheduleSetup({ onFinish }: { onFinish?: () => void }) {
   const [saveState, setSaveState] = useState<ReturnType<typeof saveSchedule> | "idle">("idle");
   const [draft, setDraft] = useState<Draft | null>(null); // free time being added from a tap
   const [hasStored, setHasStored] = useState(false); // a schedule was saved before this visit
+  const [accountSaved, setAccountSaved] = useState<boolean | null>(null); // null while uploading
 
   // Browser-only state (storage, user agent) loads after mount to match SSR.
+  // The schedule is this browser's copy, else the account's.
   useEffect(() => {
-    const stored = loadSchedule();
     // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time hydration from the browser
     setDevice(detectDevice(navigator).type);
-    setWeek(stored ? initialWeek(stored, localToday()) : localToday());
-    if (stored) {
-      setSchedule(stored);
-      setHasStored(true);
-      setStep("review");
-    }
+    let active = true;
+    void (async () => {
+      const stored = loadSchedule() ?? (await fetchSchedule());
+      if (!active) return;
+      setWeek(stored ? initialWeek(stored, localToday()) : localToday());
+      if (stored) {
+        setSchedule(stored);
+        setHasStored(true);
+        setStep("review");
+      }
+    })();
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Leaves the import screen without changing anything.
@@ -77,7 +86,8 @@ export default function ScheduleSetup({ onFinish }: { onFinish?: () => void }) {
   // choosing it doesn't wipe a saved schedule before anything is added.
   function update(next: Schedule, save = true) {
     setSchedule(next);
-    const result = save ? saveSchedule(next) : "idle";
+    setAccountSaved(null);
+    const result = save ? saveSchedule(next, setAccountSaved) : "idle";
     setSaveState(result);
     if (result === "saved") setHasStored(true);
   }
@@ -86,6 +96,10 @@ export default function ScheduleSetup({ onFinish }: { onFinish?: () => void }) {
   function finish() {
     if (saveState === "unavailable" || saveState === "invalid") {
       setError("Your latest change isn't saved yet. Fix the problem above before finishing.");
+      return;
+    }
+    if (saveState === "saved" && accountSaved === false) {
+      setError("Your schedule isn't saved to your account yet. Select Try again, then finish.");
       return;
     }
     onFinish?.();
@@ -114,7 +128,8 @@ export default function ScheduleSetup({ onFinish }: { onFinish?: () => void }) {
         return;
       }
       // An import that can't be stored stays on this screen instead of looking saved.
-      const result = saveSchedule(checked.data);
+      setAccountSaved(null);
+      const result = saveSchedule(checked.data, setAccountSaved);
       if (result !== "saved") {
         setError(
           result === "unavailable"
@@ -331,7 +346,16 @@ export default function ScheduleSetup({ onFinish }: { onFinish?: () => void }) {
         </Button>
         <div className="flex items-center gap-3">
           <span aria-live="polite" className="text-sm font-medium">
-            {saveState === "saved" && <span className="text-brand">All changes saved</span>}
+            {saveState === "saved" && accountSaved === null && <span className="text-muted">Saving…</span>}
+            {saveState === "saved" && accountSaved && <span className="text-brand">All changes saved</span>}
+            {saveState === "saved" && accountSaved === false && (
+              <span role="alert" className="text-red-700">
+                Saved in this browser, but not to your account.{" "}
+                <button type="button" className="underline" onClick={() => { setError(""); update(schedule); }}>
+                  Try again
+                </button>
+              </span>
+            )}
             {saveState === "unavailable" && (
               <span role="alert" className="text-red-700">
                 Couldn&apos;t save in this browser. Check storage settings.
