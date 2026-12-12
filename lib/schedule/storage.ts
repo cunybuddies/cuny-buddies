@@ -1,9 +1,11 @@
-// Keeps the schedule in this browser, like the rest of onboarding, until
-// sign-in lets it save to the account (POST /api/schedule).
+// Keeps the schedule in this browser and sends a copy to the signed-in
+// account (POST /api/schedule).
 
 import { scheduleSchema, type Schedule } from "@/lib/schedule/model";
 
 const KEY = "cuny-buddies:schedule";
+
+let lastUpload = 0;
 
 export function loadSchedule(): Schedule | null {
   try {
@@ -16,13 +18,47 @@ export function loadSchedule(): Schedule | null {
   }
 }
 
+// The account's schedule, also kept in this browser. Null when the account
+// has none, or when the request fails (signed out, offline).
+export async function fetchSchedule(): Promise<Schedule | null> {
+  try {
+    const response = await fetch("/api/schedule");
+    if (!response.ok) return null;
+    const parsed = scheduleSchema.safeParse((await response.json()).schedule);
+    if (!parsed.success) return null;
+    try {
+      localStorage.setItem(KEY, JSON.stringify(parsed.data));
+    } catch {
+      // Still usable for this visit.
+    }
+    return parsed.data;
+  } catch {
+    return null;
+  }
+}
+
 // "invalid" means the schedule itself doesn't fit the model; "unavailable"
 // means the browser refused to store it (private mode, full storage).
-export function saveSchedule(schedule: Schedule): "saved" | "invalid" | "unavailable" {
+// `onUpload` gets whether the account saved it, for the latest save only.
+export function saveSchedule(
+  schedule: Schedule,
+  onUpload?: (saved: boolean) => void,
+): "saved" | "invalid" | "unavailable" {
   const parsed = scheduleSchema.safeParse(schedule);
   if (!parsed.success) return "invalid";
   try {
-    localStorage.setItem(KEY, JSON.stringify(parsed.data));
+    const body = JSON.stringify(parsed.data);
+    localStorage.setItem(KEY, body);
+    const upload = ++lastUpload;
+    void fetch("/api/schedule", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body,
+    })
+      .then((response) => response.ok, () => false)
+      .then((saved) => {
+        if (upload === lastUpload) onUpload?.(saved);
+      });
     return "saved";
   } catch {
     return "unavailable";
