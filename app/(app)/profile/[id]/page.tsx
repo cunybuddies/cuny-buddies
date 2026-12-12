@@ -3,7 +3,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import ProfileHeader from "@/components/ProfileHeader";
 import Tag from "@/components/Tag";
+import { sharedHobbies } from "@/lib/hobbies";
 import {
+  getCurrentUser,
   getMatchDetail,
   getUser,
   matchPercentById,
@@ -32,6 +34,7 @@ export default async function ProfilePage({
   const user = getUser(id);
   const match = getMatchDetail(id);
   if (!user) notFound();
+  const shared = new Set(sharedHobbies(getCurrentUser().hobbies, user.hobbies));
 
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6">
@@ -50,8 +53,8 @@ export default async function ProfilePage({
           <h2 className="text-sm font-semibold text-muted">Hobbies</h2>
           <div className="mt-3 flex flex-wrap gap-2">
             {user.hobbies.map((h) => (
-              <Tag key={h} variant={h === "Basketball" ? "active" : "soft"}>
-                {h === "Basketball" ? "Basketball · shared" : h}
+              <Tag key={h} variant={shared.has(h) ? "active" : "soft"}>
+                {shared.has(h) ? `${h} · shared` : h}
               </Tag>
             ))}
           </div>
