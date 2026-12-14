@@ -10,6 +10,8 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import {
   burndown,
+  dayEnd,
+  dayStart,
   deployments,
   formatStats,
   octocovCoverage,
@@ -17,6 +19,7 @@ import {
   seconds,
   stats,
   summarizeHeartbeats,
+  usesDatabase,
   type CommitStatus,
   type Heartbeat,
 } from "@/lib/metrics";
@@ -32,7 +35,7 @@ const { values: args } = parseArgs({
     repo: { type: "string" },
   },
 });
-const repo = args.repo ?? process.env.GITHUB_REPOSITORY ?? "Almightyluccas/cuny-buddies";
+const repo = args.repo ?? process.env.GITHUB_REPOSITORY ?? "cunybuddies/cuny-buddies";
 const token = process.env.GITHUB_TOKEN;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 if (!args.since || !args.until || !DATE.test(args.since) || !DATE.test(args.until) || !token) {
@@ -41,9 +44,9 @@ if (!args.since || !args.until || !DATE.test(args.since) || !DATE.test(args.unti
 }
 const { since: sinceDate, until: untilDate } = args as { since: string; until: string };
 
-// UTC days, inclusive.
-const since = Date.parse(`${sinceDate}T00:00:00Z`);
-const until = Date.parse(`${untilDate}T23:59:59.999Z`);
+// New York days, inclusive.
+const since = dayStart(sinceDate);
+const until = dayEnd(untilDate);
 const inRange = (t?: string | null) => t != null && Date.parse(t) >= since && Date.parse(t) <= until;
 
 // Minimal shapes of the GitHub REST responses used here.
@@ -87,7 +90,7 @@ const table = (head: string[], rows: (string | number)[][]) => [
   ...rows.map((r) => `| ${r.join(" | ")} |`),
 ];
 
-const out = [`# Sprint metrics: ${sinceDate} to ${untilDate} (UTC)`, `Repo: ${repo}`, ""];
+const out = [`# Sprint metrics: ${sinceDate} to ${untilDate} (New York time)`, `Repo: ${repo}`, ""];
 
 // --- vii–ix: code submissions and reviews ---
 
@@ -107,12 +110,21 @@ for (const p of pulls) {
 }
 
 const merged = (list: Pull[]) => list.filter((p) => p.merged_at).length;
+// PRs opened before the window but merged in it were also reviewed in it.
+const carriedOver = allPulls.filter((p) => !inRange(p.created_at) && inRange(p.merged_at) && !isBot(p.user));
+const openedHere = new Set(pulls.map((p) => p.number));
+const onNewPulls = reviews.filter((r) => openedHere.has(r.pr)).length;
+const activeHere = new Set([...openedHere, ...carriedOver.map((p) => p.number)]);
+const onActivePulls = reviews.filter((r) => activeHere.has(r.pr)).length;
+const ratio = (n: number, d: number) => (d ? (n / d).toFixed(2) : "n/a");
 const people = [...new Set([...pulls, ...reviews].map((x) => x.user.login))].sort();
 out.push(
   "## Code submissions and reviews (vii–ix)",
   `- PRs opened: **${pulls.length}** (merged ${merged(pulls)}, open ${pulls.filter((p) => p.state === "open").length})`,
+  `- Older PRs merged in range: ${carriedOver.length}${carriedOver.length ? ` (${carriedOver.map((p) => `[#${p.number}](${p.html_url})`).join(", ")})` : ""}`,
   `- Formal reviews submitted: **${reviews.length}** (approve, comment, or request changes, on any PR)`,
-  `- Average reviews per PR opened: **${pulls.length ? (reviews.length / pulls.length).toFixed(2) : "n/a"}**`,
+  `- Reviews per PR opened in range: **${ratio(onNewPulls, pulls.length)}** (${onNewPulls} reviews on those ${pulls.length} PRs)`,
+  `- Reviews per PR active in range: **${ratio(onActivePulls, activeHere.size)}** (${onActivePulls} reviews on ${pulls.length} PRs opened + ${carriedOver.length} older PRs merged in range)`,
   "",
   ...table(
     ["Person", "PRs opened", "PRs merged", "Reviews given"],
@@ -147,7 +159,7 @@ const workflows = (
 const runsByPath = new Map<string, Run[]>();
 for (const w of workflows) {
   const runs = await getAll<Run>(
-    `repos/${repo}/actions/workflows/${w.id}/runs?created=${sinceDate}..${untilDate}`,
+    `repos/${repo}/actions/workflows/${w.id}/runs?created=${new Date(since).toISOString()}..${new Date(until).toISOString()}`,
     "workflow_runs",
   );
   runsByPath.set(w.path, runs.filter((r) => r.status === "completed"));
@@ -259,8 +271,10 @@ if (args.tests && existsSync(args.tests)) {
   const results = JSON.parse(readFileSync(args.tests, "utf8")) as {
     numTotalTests: number; numPassedTests: number; numFailedTests: number; testResults: TestFile[];
   };
-  // Tests under lib/db run against a real (in-memory) MongoDB.
-  const isIntegration = (f: TestFile) => /[\\/]lib[\\/]db[\\/]/.test(f.name);
+  // Integration tests start a real (in-memory) MongoDB; fall back to the
+  // folder when the file isn't on disk.
+  const isIntegration = (f: TestFile) =>
+    existsSync(f.name) ? usesDatabase(readFileSync(f.name, "utf8")) : /[\\/]lib[\\/]db[\\/]/.test(f.name);
   const tests = (pred: (f: TestFile) => boolean) =>
     results.testResults.filter(pred).flatMap((f) => f.assertionResults);
   const passed = (list: { status: string }[]) => list.filter((t) => t.status === "passed").length;
@@ -298,9 +312,14 @@ if (milestone) {
   ).filter((i) => !i.pull_request);
   const b = burndown(issues, sinceDate, untilDate);
   out.push(
-    `- Milestone "${milestone.title}": ${issues.length} issues; planned at start ${b.planned}, added later ${b.added}, closed in range ${b.closed}`,
+    `- Milestone "${milestone.title}": ${issues.length} issues; planned (created by the end of ${sinceDate}) ${b.planned}, added later ${b.added}`,
+    `- Closed in range: ${b.closed} (planned ${b.plannedClosed}, added ${b.closed - b.plannedClosed})`,
+    "- Open counts are at the end of each New York day; the ideal line burns the planned issues to 0.",
     "",
-    ...table(["Day", "Open issues", "Ideal"], b.days.map((d) => [d.date, d.open, d.ideal])),
+    ...table(
+      ["Day", "Planned open", "Added open", "Ideal (planned)"],
+      b.days.map((d) => [d.date, d.planned, d.added, d.ideal]),
+    ),
     "",
   );
 } else {
