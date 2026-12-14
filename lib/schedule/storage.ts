@@ -89,3 +89,19 @@ export function saveSchedule(
     return "unavailable";
   }
 }
+
+// Why the latest change isn't safe to leave yet, or null. `saveState` is the
+// last saveSchedule result ("idle" before any change); `accountSaved` is the
+// upload result, null while it is still in progress.
+export function unsavedReason(
+  saveState: ReturnType<typeof saveSchedule> | "idle",
+  accountSaved: boolean | null,
+): string | null {
+  if (saveState === "idle") return null;
+  if (saveState === "invalid") {
+    return "Your latest change isn't saved yet. Fix the problem above before finishing.";
+  }
+  if (accountSaved === null) return "Still saving your schedule. Wait a moment, then finish.";
+  if (!accountSaved) return "Your schedule isn't saved to your account yet. Select Try again, then finish.";
+  return null;
+}

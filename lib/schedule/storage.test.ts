@@ -6,6 +6,7 @@ import {
   loadPreferredSchedule,
   loadSchedule,
   saveSchedule,
+  unsavedReason,
 } from "@/lib/schedule/storage";
 
 const fetchMock = vi.fn<typeof fetch>(async () => new Response(null, { status: 200 }));
@@ -172,6 +173,25 @@ describe("loadPreferredSchedule", () => {
   it("returns null when neither has a schedule", async () => {
     fetchMock.mockResolvedValueOnce(Response.json({ schedule: null }));
     expect(await loadPreferredSchedule()).toBeNull();
+  });
+});
+
+describe("unsavedReason", () => {
+  it("allows moving on when nothing changed or the account saved it", () => {
+    expect(unsavedReason("idle", null)).toBeNull();
+    expect(unsavedReason("saved", true)).toBeNull();
+    expect(unsavedReason("unavailable", true)).toBeNull();
+  });
+
+  it("blocks while the account upload is still in progress", () => {
+    expect(unsavedReason("saved", null)).toMatch(/still saving/i);
+    expect(unsavedReason("unavailable", null)).toMatch(/still saving/i);
+  });
+
+  it("blocks when the account upload failed or the change is invalid", () => {
+    expect(unsavedReason("saved", false)).toMatch(/try again/i);
+    expect(unsavedReason("unavailable", false)).toMatch(/try again/i);
+    expect(unsavedReason("invalid", null)).toMatch(/isn't saved/i);
   });
 });
 
