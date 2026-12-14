@@ -27,7 +27,12 @@ import {
 } from "@/lib/schedule/model";
 import { parseScheduleBuilder } from "@/lib/schedule/parse";
 import { ScheduleFileError, readPdfLines } from "@/lib/schedule/pdf";
-import { fetchSchedule, loadSchedule, saveSchedule } from "@/lib/schedule/storage";
+import {
+  loadPreferredSchedule,
+  loadSchedule,
+  saveSchedule,
+  unsavedReason,
+} from "@/lib/schedule/storage";
 
 const SCHEDULE_BUILDER = "https://sb.cunyfirst.cuny.edu/criteria";
 const TIMES = Array.from({ length: (DAY_END - DAY_START) / 15 + 1 }, (_, i) => DAY_START + i * 15);
@@ -38,8 +43,9 @@ const timeOptions = (times: number[], value: number) =>
 type Step = "choose" | "review";
 type Draft = { days: Day[]; start: number; end: number };
 
-// Every change saves immediately. `onFinish` adds a button to move on (onboarding).
-export default function ScheduleSetup({ onFinish }: { onFinish?: () => void }) {
+// Every change saves immediately. `owner` is the signed-in user's id.
+// `onFinish` adds a button to move on (onboarding).
+export default function ScheduleSetup({ owner, onFinish }: { owner: string | null; onFinish?: () => void }) {
   const [schedule, setSchedule] = useState<Schedule>(() => emptySchedule());
   const [step, setStep] = useState<Step>("choose");
   const [week, setWeek] = useState(""); // set after mount: dates can't be prerendered
@@ -52,13 +58,13 @@ export default function ScheduleSetup({ onFinish }: { onFinish?: () => void }) {
   const [accountSaved, setAccountSaved] = useState<boolean | null>(null); // null while uploading
 
   // Browser-only state (storage, user agent) loads after mount to match SSR.
-  // The schedule is this browser's copy, else the account's.
+  // The schedule is the account's, else this browser's copy.
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time hydration from the browser
     setDevice(detectDevice(navigator).type);
     let active = true;
     void (async () => {
-      const stored = loadSchedule() ?? (await fetchSchedule());
+      const stored = await loadPreferredSchedule(owner);
       if (!active) return;
       setWeek(stored ? initialWeek(stored, localToday()) : localToday());
       if (stored) {
@@ -70,11 +76,11 @@ export default function ScheduleSetup({ onFinish }: { onFinish?: () => void }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [owner]);
 
   // Leaves the import screen without changing anything.
   function backToSaved() {
-    const stored = loadSchedule();
+    const stored = loadSchedule(owner);
     if (!stored) return;
     setSchedule(stored);
     setWeek(initialWeek(stored, localToday()));
@@ -87,19 +93,18 @@ export default function ScheduleSetup({ onFinish }: { onFinish?: () => void }) {
   function update(next: Schedule, save = true) {
     setSchedule(next);
     setAccountSaved(null);
-    const result = save ? saveSchedule(next, setAccountSaved) : "idle";
+    const result = save ? saveSchedule(owner, next, setAccountSaved) : "idle";
     setSaveState(result);
     if (result === "saved") setHasStored(true);
   }
 
-  // Onboarding can't move on while the latest change is unsaved.
+  // Onboarding can't move on while the latest change is unsaved or still
+  // uploading. Saved to the account is enough, even if this browser couldn't
+  // keep a copy.
   function finish() {
-    if (saveState === "unavailable" || saveState === "invalid") {
-      setError("Your latest change isn't saved yet. Fix the problem above before finishing.");
-      return;
-    }
-    if (saveState === "saved" && accountSaved === false) {
-      setError("Your schedule isn't saved to your account yet. Select Try again, then finish.");
+    const reason = unsavedReason(saveState, accountSaved);
+    if (reason) {
+      setError(reason);
       return;
     }
     onFinish?.();
@@ -116,7 +121,7 @@ export default function ScheduleSetup({ onFinish }: { onFinish?: () => void }) {
       }
       // Check before showing it, so an import that can't be saved never looks imported.
       // Free time the student added or removed by hand carries over to a re-import.
-      const previous = loadSchedule();
+      const previous = loadSchedule(owner);
       const checked = scheduleSchema.safeParse({
         ...parsed,
         device: detectDevice(navigator),
@@ -127,20 +132,18 @@ export default function ScheduleSetup({ onFinish }: { onFinish?: () => void }) {
         setError("We read your schedule, but part of it isn't in the format we expect. Try printing it again, or add your free time manually.");
         return;
       }
-      // An import that can't be stored stays on this screen instead of looking saved.
+      // An import that can't be saved stays on this screen instead of looking
+      // saved. One the browser can't store still goes to the account, and the
+      // review screen shows whether that worked.
       setAccountSaved(null);
-      const result = saveSchedule(checked.data, setAccountSaved);
-      if (result !== "saved") {
-        setError(
-          result === "unavailable"
-            ? "This browser couldn't store your schedule (private window or full storage). Check storage settings and try again."
-            : "We read your schedule, but part of it isn't in the format we expect. Try printing it again, or add your free time manually.",
-        );
+      const result = saveSchedule(owner, checked.data, setAccountSaved);
+      if (result === "invalid") {
+        setError("We read your schedule, but part of it isn't in the format we expect. Try printing it again, or add your free time manually.");
         return;
       }
       setSchedule(checked.data);
-      setSaveState("saved");
-      setHasStored(true);
+      setSaveState(result);
+      if (result === "saved") setHasStored(true);
       setWeek(initialWeek(checked.data, localToday()));
       setStep("review");
     } catch (e) {
@@ -356,9 +359,16 @@ export default function ScheduleSetup({ onFinish }: { onFinish?: () => void }) {
                 </button>
               </span>
             )}
-            {saveState === "unavailable" && (
+            {saveState === "unavailable" && accountSaved === null && <span className="text-muted">Saving to your account…</span>}
+            {saveState === "unavailable" && accountSaved && (
+              <span className="text-brand">Saved to your account (not in this browser)</span>
+            )}
+            {saveState === "unavailable" && accountSaved === false && (
               <span role="alert" className="text-red-700">
-                Couldn&apos;t save in this browser. Check storage settings.
+                Couldn&apos;t save in this browser or to your account. Check storage settings.{" "}
+                <button type="button" className="underline" onClick={() => { setError(""); update(schedule); }}>
+                  Try again
+                </button>
               </span>
             )}
             {saveState === "invalid" && (
@@ -368,7 +378,7 @@ export default function ScheduleSetup({ onFinish }: { onFinish?: () => void }) {
             )}
           </span>
           {onFinish && (
-            <Button type="button" onClick={finish}>
+            <Button type="button" onClick={finish} disabled={(saveState === "saved" || saveState === "unavailable") && accountSaved === null}>
               Finish
             </Button>
           )}

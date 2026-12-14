@@ -20,6 +20,7 @@ import {
   type User,
 } from "@/lib/types";
 import { currentUser } from "@/lib/mock-data";
+import { parseSocialLines } from "@/lib/social-links";
 
 const STORAGE_KEY = "cuny-buddies:profile";
 
@@ -52,17 +53,6 @@ function socialsToText(socials: SocialLink[]) {
   return socials.map((s) => `${s.label}, ${s.url}`).join("\n");
 }
 
-function textToSocials(text: string): SocialLink[] {
-  return text
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => {
-      const [label, ...rest] = line.split(",");
-      return { label: label.trim(), url: rest.join(",").trim() };
-    })
-    .filter((s) => s.label && s.url);
-}
 
 function userToForm(u: User): FormState {
   return {
@@ -98,13 +88,15 @@ function formToUser(f: FormState): User {
     hobbies: csvToArr(f.hobbies),
     clubs: csvToArr(f.clubs),
     lookingFor: csvToArr(f.lookingFor),
-    socials: textToSocials(f.socials),
+    socials: parseSocialLines(f.socials).links,
   };
 }
 
-export default function ProfileEditor() {
+// `userId` is the signed-in user's id, for their saved schedule.
+export default function ProfileEditor({ userId }: { userId: string | null }) {
   const [form, setForm] = useState<FormState>(() => userToForm(currentUser));
   const [saved, setSaved] = useState(false);
+  const [socialErrors, setSocialErrors] = useState<string[]>([]);
 
   // Hydrate from localStorage after mount. This must run in an effect, not a
   // lazy initializer: localStorage is unavailable during SSR, so reading it in
@@ -126,6 +118,9 @@ export default function ProfileEditor() {
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    const { errors } = parseSocialLines(form.socials);
+    setSocialErrors(errors);
+    if (errors.length > 0) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(formToUser(form)));
       setSaved(true);
@@ -259,13 +254,28 @@ export default function ProfileEditor() {
             />
           </Field>
 
-          <Field label="Social links (one per line: Label, URL)" full>
+                    <Field label="Social links (one per line: Label, URL)" full>
             <textarea
               rows={3}
               className={input}
               value={form.socials}
               onChange={(e) => set("socials", e.target.value)}
+              aria-invalid={socialErrors.length > 0}
+              aria-describedby={
+                socialErrors.length > 0 ? "social-errors" : undefined
+              }
             />
+            {socialErrors.length > 0 && (
+              <ul
+                id="social-errors"
+                role="alert"
+                className="text-sm font-medium text-red-700"
+              >
+                {socialErrors.map((message) => (
+                  <li key={message}>{message}</li>
+                ))}
+              </ul>
+            )}
           </Field>
         </div>
 
@@ -280,7 +290,7 @@ export default function ProfileEditor() {
       <section id="schedule" className="scroll-mt-6 rounded-2xl border border-border bg-surface p-6 sm:p-8">
         <h2 className="text-xl font-bold">Schedule</h2>
         <p className="mb-5 mt-1 text-sm text-muted">Your classes and free time, week by week.</p>
-        <ScheduleSetup />
+        <ScheduleSetup owner={userId} />
       </section>
     </div>
   );
