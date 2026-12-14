@@ -16,6 +16,7 @@ export async function GET() {
   if (!userId) return json({ error: "Sign in to load your profile." }, 401);
   const [profile, account] = await Promise.all([getUser(userId), getAccount(userId)]);
   return json({
+    userId,
     profile,
     account: account && { firstName: account.firstName, lastName: account.lastName },
   });
@@ -41,9 +42,8 @@ export async function POST(request: Request) {
     return json({ error: "Invalid profile.", issues: parsed.error.issues.slice(0, 10) }, 400);
   }
 
-  try {
-    await saveUser({ id: userId, ...parsed.data });
-  } catch {
+  // Other database errors propagate as a 500, so Sentry sees them.
+  if (!(await saveUser({ id: userId, ...parsed.data }))) {
     // No login account record: the session outlived the database row.
     return json({ error: "Sign in again to save your profile." }, 409);
   }

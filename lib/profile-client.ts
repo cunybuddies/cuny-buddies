@@ -15,7 +15,8 @@ export async function saveProfileToAccount(user: User): Promise<string | null> {
     return "We couldn't reach the server. Check your connection and try again.";
   }
   if (res.ok) return null;
-  if (res.status === 401 || res.status === 409) return "Your session ended. Sign in again to save your profile.";
+  if (res.status === 401) return "Your session ended. Sign in again to save your profile.";
+  if (res.status === 409) return "We couldn't find your account. Sign out and sign in again.";
   if (res.status === 400) {
     const body = (await res.json().catch(() => null)) as { issues?: { path?: (string | number)[] }[] } | null;
     const fields = [...new Set((body?.issues ?? []).map((i) => String(i.path?.[0] ?? "")).filter(Boolean))];
@@ -27,8 +28,41 @@ export async function saveProfileToAccount(user: User): Promise<string | null> {
 }
 
 export interface AccountProfile {
+  userId: string;
   profile: User | null;
   account: { firstName: string; lastName: string } | null;
+}
+
+// The browser's copy of an unfinished profile, tagged with its owner so a
+// shared computer never hands one student's answers to another.
+const DRAFT_KEY = "cuny-buddies:profile";
+
+export function saveDraft(user: User, ownerId: string | null): void {
+  if (!ownerId) return;
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...user, ownerId }));
+  } catch {
+    // Optional: the account copy is what matters.
+  }
+}
+
+export function loadDraft(ownerId: string): User | null {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "null") as (User & { ownerId?: string }) | null;
+    if (
+      !parsed ||
+      parsed.ownerId !== ownerId ||
+      typeof parsed.firstName !== "string" ||
+      typeof parsed.lastName !== "string" ||
+      !Array.isArray(parsed.majors) ||
+      !Array.isArray(parsed.socials)
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
 }
 
 // The saved profile and the login account's names, or null if signed out or offline.
