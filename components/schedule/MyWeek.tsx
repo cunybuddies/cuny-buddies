@@ -7,7 +7,8 @@ import { initialWeek, localToday } from "@/lib/schedule/free-time";
 import type { Schedule } from "@/lib/schedule/model";
 import { loadPreferredSchedule } from "@/lib/schedule/storage";
 
-export default function MyWeek() {
+// `owner` is the signed-in user's id.
+export default function MyWeek({ owner }: { owner: string | null }) {
   const [schedule, setSchedule] = useState<Schedule | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [week, setWeek] = useState(""); // set after mount: dates can't be prerendered
@@ -16,7 +17,7 @@ export default function MyWeek() {
   useEffect(() => {
     let active = true;
     void (async () => {
-      const stored = await loadPreferredSchedule();
+      const stored = await loadPreferredSchedule(owner);
       if (!active) return;
       setSchedule(stored);
       setWeek(stored ? initialWeek(stored, localToday()) : localToday());
@@ -25,7 +26,7 @@ export default function MyWeek() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [owner]);
 
   if (!loaded) return null;
   if (!schedule) {

@@ -43,8 +43,9 @@ const timeOptions = (times: number[], value: number) =>
 type Step = "choose" | "review";
 type Draft = { days: Day[]; start: number; end: number };
 
-// Every change saves immediately. `onFinish` adds a button to move on (onboarding).
-export default function ScheduleSetup({ onFinish }: { onFinish?: () => void }) {
+// Every change saves immediately. `owner` is the signed-in user's id.
+// `onFinish` adds a button to move on (onboarding).
+export default function ScheduleSetup({ owner, onFinish }: { owner: string | null; onFinish?: () => void }) {
   const [schedule, setSchedule] = useState<Schedule>(() => emptySchedule());
   const [step, setStep] = useState<Step>("choose");
   const [week, setWeek] = useState(""); // set after mount: dates can't be prerendered
@@ -63,7 +64,7 @@ export default function ScheduleSetup({ onFinish }: { onFinish?: () => void }) {
     setDevice(detectDevice(navigator).type);
     let active = true;
     void (async () => {
-      const stored = await loadPreferredSchedule();
+      const stored = await loadPreferredSchedule(owner);
       if (!active) return;
       setWeek(stored ? initialWeek(stored, localToday()) : localToday());
       if (stored) {
@@ -75,11 +76,11 @@ export default function ScheduleSetup({ onFinish }: { onFinish?: () => void }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [owner]);
 
   // Leaves the import screen without changing anything.
   function backToSaved() {
-    const stored = loadSchedule();
+    const stored = loadSchedule(owner);
     if (!stored) return;
     setSchedule(stored);
     setWeek(initialWeek(stored, localToday()));
@@ -92,7 +93,7 @@ export default function ScheduleSetup({ onFinish }: { onFinish?: () => void }) {
   function update(next: Schedule, save = true) {
     setSchedule(next);
     setAccountSaved(null);
-    const result = save ? saveSchedule(next, setAccountSaved) : "idle";
+    const result = save ? saveSchedule(owner, next, setAccountSaved) : "idle";
     setSaveState(result);
     if (result === "saved") setHasStored(true);
   }
@@ -120,7 +121,7 @@ export default function ScheduleSetup({ onFinish }: { onFinish?: () => void }) {
       }
       // Check before showing it, so an import that can't be saved never looks imported.
       // Free time the student added or removed by hand carries over to a re-import.
-      const previous = loadSchedule();
+      const previous = loadSchedule(owner);
       const checked = scheduleSchema.safeParse({
         ...parsed,
         device: detectDevice(navigator),
@@ -135,7 +136,7 @@ export default function ScheduleSetup({ onFinish }: { onFinish?: () => void }) {
       // saved. One the browser can't store still goes to the account, and the
       // review screen shows whether that worked.
       setAccountSaved(null);
-      const result = saveSchedule(checked.data, setAccountSaved);
+      const result = saveSchedule(owner, checked.data, setAccountSaved);
       if (result === "invalid") {
         setError("We read your schedule, but part of it isn't in the format we expect. Try printing it again, or add your free time manually.");
         return;
