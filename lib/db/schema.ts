@@ -3,11 +3,12 @@
 
 import { isDeepStrictEqual } from "node:util";
 import type { Db } from "mongodb";
+import { AVATAR_TYPES } from "@/lib/avatar";
 import { CAMPUS_IDS } from "@/lib/campuses";
 
 export const DB_NAME = "cuny-buddies";
 
-export const COLLECTIONS = { users: "users", schedules: "schedules", friendships: "friendships" } as const;
+export const COLLECTIONS = { users: "users", schedules: "schedules", friendships: "friendships", avatars: "avatars" } as const;
 
 const stringArray = { bsonType: "array", items: { bsonType: "string" } };
 
@@ -119,6 +120,20 @@ export const friendshipsValidator = {
   },
 };
 
+// One profile photo per user, keyed by user id. The API checks the bytes.
+export const avatarsValidator = {
+  $jsonSchema: {
+    bsonType: "object",
+    required: ["_id", "contentType", "data", "updatedAt"],
+    properties: {
+      _id: { bsonType: "string" },
+      contentType: { enum: AVATAR_TYPES },
+      data: { bsonType: "binData" },
+      updatedAt: { bsonType: "date" },
+    },
+  },
+};
+
 async function applyValidator(db: Db, name: string, validator: object) {
   const [existing] = await db.listCollections({ name }, { nameOnly: false }).toArray();
   if (!existing) {
@@ -134,6 +149,7 @@ export async function ensureSchema(db: Db) {
   await applyValidator(db, COLLECTIONS.users, usersValidator);
   await applyValidator(db, COLLECTIONS.schedules, schedulesValidator);
   await applyValidator(db, COLLECTIONS.friendships, friendshipsValidator);
+  await applyValidator(db, COLLECTIONS.avatars, avatarsValidator);
 
   // Campus is the primary filter for listing and matching.
   await db.collection(COLLECTIONS.users).createIndex({ campusId: 1 });

@@ -111,7 +111,7 @@ async function MatchesContent({
                 className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-5 transition-colors hover:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
               >
                 <div className="flex items-center gap-4">
-                  <Avatar initials={initials(user)} size="md" />
+                  <Avatar initials={initials(user)} size="md" userId={user.id} />
                   <div>
                     <p className="font-semibold">{displayName(user)}</p>
                     <p className="text-sm text-muted">

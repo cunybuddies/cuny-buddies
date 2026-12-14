@@ -115,7 +115,7 @@ export default function FriendsPageContent() {
                     href={`/profile/${user.id}`}
                     className="flex min-h-24 items-center gap-4 rounded-2xl border border-border bg-surface p-4 transition-colors hover:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
                   >
-                    <Avatar initials={initials(user)} size="md" />
+                    <Avatar initials={initials(user)} size="md" userId={user.id} />
                     <div className="min-w-0">
                       <p className="font-semibold">{displayName(user)}</p>
                       <p className="text-sm text-muted">

@@ -193,7 +193,7 @@ export default function IncomingRequests({
                 className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-5"
               >
                 <div className="flex items-center gap-4">
-                  <Avatar initials={initials(user)} size="md" />
+                  <Avatar initials={initials(user)} size="md" userId={user.id} />
                   <div className="min-w-0">
                     <h2 className="truncate font-semibold">
                       <Link

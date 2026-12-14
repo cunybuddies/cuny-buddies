@@ -4,6 +4,7 @@
 
 import { useState } from "react";
 import Button from "@/components/Button";
+import ProfilePhoto from "@/components/ProfilePhoto";
 import ScheduleSetup from "@/components/schedule/ScheduleSetup";
 import {
   BOROUGHS,
@@ -13,6 +14,7 @@ import {
 import { ACADEMIC_YEARS, isAcademicYear } from "@/lib/years";
 import {
   displayName,
+  initials,
   type Gender,
   type SocialLink,
   type User,
@@ -133,6 +135,10 @@ export default function ProfileEditor({ initial }: { initial: User }) {
           {/* "Ron V." already ends the sentence. */}
           {!displayName(formToUser(form)).endsWith(".") && "."}
         </p>
+
+        <div className="mt-6">
+          <ProfilePhoto userId={initial.id} initials={initials(formToUser(form))} />
+        </div>
 
         <div className="mt-6 grid gap-5 sm:grid-cols-2">
           <Field label="First name">
