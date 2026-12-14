@@ -14,6 +14,21 @@ export async function getSchedule(userId: string): Promise<Schedule | null> {
   return schedules().findOne({ _id: userId }, { projection: { _id: 0, createdAt: 0, updatedAt: 0 } });
 }
 
+// Saved schedules for several users at once, keyed by user id. Only what
+// matching uses: the extracted PDF text alone can be 200 KB per student.
+export async function getSchedules(userIds: string[]): Promise<Map<string, Schedule>> {
+  if (!userIds.length) return new Map();
+  const docs = await schedules()
+    .find({ _id: { $in: userIds } }, { projection: { source: 1, courses: 1, addedFree: 1, removedFree: 1 } })
+    .toArray();
+  return new Map(
+    docs.map(({ _id, source, courses, addedFree, removedFree }) => [
+      _id,
+      { source, courses, addedFree, removedFree, warnings: [] },
+    ]),
+  );
+}
+
 // Replaces the user's schedule entirely, so fields the new one doesn't have
 // (e.g. term after switching to manual entry) don't linger. Validate first.
 export async function saveSchedule(userId: string, schedule: Schedule): Promise<void> {

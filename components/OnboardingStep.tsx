@@ -12,10 +12,10 @@ import {
 } from "@/lib/campuses";
 import { ACADEMIC_YEARS, isAcademicYear } from "@/lib/years";
 import { currentUser } from "@/lib/mock-data";
+import { fetchAccountProfile, loadDraft, saveDraft, saveProfileToAccount } from "@/lib/profile-client";
 import { normalizeSocialUrl } from "@/lib/social-links";
 import type { Gender, SocialLink, User } from "@/lib/types";
 
-const STORAGE_KEY = "cuny-buddies:profile";
 
 export type OnboardingStage =
   | "name"
@@ -271,6 +271,8 @@ export default function OnboardingStep({
   const router = useRouter();
   const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [ownerId, setOwnerId] = useState<string | null>(null);
   const [otherOpen, setOtherOpen] = useState(false);
   const [otherAnswer, setOtherAnswer] = useState("");
   const stageIndex = stages.findIndex((item) => item.id === stage);
@@ -280,36 +282,34 @@ export default function OnboardingStep({
       ? choiceSteps[stage]
       : null;
 
+  // The account's saved profile comes first. Otherwise this browser's draft,
+  // but only if the signed-in student wrote it; otherwise the sign-up names.
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved) as User;
-        if (
-          parsed &&
-          typeof parsed.firstName === "string" &&
-          typeof parsed.lastName === "string" &&
-          Array.isArray(parsed.majors) &&
-          Array.isArray(parsed.socials)
-        ) {
-          // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time hydration from localStorage
-          setForm(userToForm(parsed));
-        }
+    let active = true;
+    void fetchAccountProfile().then((data) => {
+      if (!active || !data) return;
+      setOwnerId(data.userId);
+      const draft = data.profile ?? loadDraft(data.userId);
+      if (draft) setForm(userToForm(draft));
+      else if (data.account) {
+        const { firstName, lastName } = data.account;
+        setForm((current) => ({
+          ...current,
+          firstName: current.firstName || firstName,
+          lastName: current.lastName || lastName,
+        }));
       }
-    } catch {
-      setError("We couldn’t load your saved profile. Please refresh and try again.");
-    }
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   function update<K extends keyof FormState>(key: K, value: FormState[K]) {
     const updated = { ...form, [key]: value };
     setForm(updated);
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(formToUser(updated)));
-      setError("");
-    } catch {
-      setError("We couldn’t save your changes in this browser. Check storage settings and try again.");
-    }
+    setError("");
+    saveDraft(formToUser(updated), ownerId);
   }
 
   function toggleChoice(key: "lookingFor" | "hobbies" | "clubs", option: string) {
@@ -347,10 +347,19 @@ export default function OnboardingStep({
     setOtherAnswer("");
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (stageIndex < 0) {
       setError("This onboarding page could not be found.");
+      return;
+    }
+    if (stage === "name" && (!form.firstName.trim() || !form.lastName.trim())) {
+      setError("Enter your first and last name to continue.");
+      return;
+    }
+    const age = Number(form.age);
+    if (stage === "about" && form.age.trim() && !(Number.isInteger(age) && age >= 13 && age <= 100)) {
+      setError("Enter an age from 13 to 100, or leave it blank.");
       return;
     }
     if (stage === "campus" && !isCampusId(form.campusId)) {
@@ -359,6 +368,10 @@ export default function OnboardingStep({
     }
     if (stage === "campus" && !isAcademicYear(form.year)) {
       setError("Select your year to continue.");
+      return;
+    }
+    if (stage === "campus" && csvToArray(form.majors).length === 0) {
+      setError("Add at least one major to continue.");
       return;
     }
 
@@ -372,12 +385,19 @@ export default function OnboardingStep({
       }
     }
 
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(user));
-      setError("");
-    } catch {
-      setError("We couldn’t save your profile in this browser. Check storage settings and try again.");
-      return;
+    setError("");
+    saveDraft(user, ownerId);
+
+    // The socials step is the last profile step: save the profile to the
+    // account so other students can match with it.
+    if (stage === "socials") {
+      setSaving(true);
+      const result = await saveProfileToAccount(user);
+      setSaving(false);
+      if (result) {
+        setError(result);
+        return;
+      }
     }
 
     if (stageIndex === stages.length - 1) {
@@ -714,8 +734,10 @@ export default function OnboardingStep({
                 ) : (
                   <span />
                 )}
-                <Button href={stageHref(stages[stageIndex + 1].id)}>
-                  Continue
+                {/* Submits the form so each step's checks run and the socials
+                    step saves the profile before moving on. */}
+                <Button type="submit" disabled={saving}>
+                  {saving ? "Saving…" : "Continue"}
                 </Button>
               </div>
             </form>

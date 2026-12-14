@@ -1,50 +1,44 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import FriendButton from "@/components/FriendButton";
 import ProfileHeader from "@/components/ProfileHeader";
 import Tag from "@/components/Tag";
-import { sharedHobbies } from "@/lib/hobbies";
-import {
-  getCurrentUser,
-  getMatchDetail,
-  getUser,
-  matchPercentById,
-  mockUsers,
-} from "@/lib/mock-data";
+import { requireProfile } from "@/lib/current-user";
+import { getSchedules } from "@/lib/db/schedules";
+import { getUser } from "@/lib/db/users";
+import { matchStudent, todayInNewYork } from "@/lib/matching";
 import { displayName } from "@/lib/types";
 
-export function generateStaticParams() {
-  return mockUsers.map((u) => ({ id: u.id }));
-}
-
-export async function generateMetadata({
-  params,
-}: PageProps<"/profile/[id]">): Promise<Metadata> {
-  const { id } = await params;
-  const user = getUser(id);
-  return {
-    title: user ? `${displayName(user)} · CUNY Buddies` : "Profile",
-  };
-}
+// Profiles are read at request time, so the title doesn't name the student.
+export const metadata: Metadata = { title: "Student profile · CUNY Buddies" };
 
 async function ProfileContent({
   params,
 }: {
   params: PageProps<"/profile/[id]">["params"];
 }) {
+  await connection();
   const { id } = await params;
-  const user = getUser(id);
-  const match = getMatchDetail(id);
+  const me = await requireProfile();
+  if (id === me.id) redirect("/me");
+  const user = await getUser(id);
   if (!user) notFound();
-  const shared = new Set(sharedHobbies(getCurrentUser().hobbies, user.hobbies));
+  const schedules = await getSchedules([me.id, user.id]);
+  const match = matchStudent(
+    { user: me, schedule: schedules.get(me.id) ?? null },
+    { user, schedule: schedules.get(user.id) ?? null },
+    todayInNewYork(),
+  );
+  const sharedHobbies = new Set(match.sharedHobbies);
 
   return (
     <>
       <ProfileHeader
         user={user}
-        matchPercent={matchPercentById[id]}
+        matchPercent={match.matchPercent}
         friendAction={
           <FriendButton
             profileUserId={user.id}
@@ -59,8 +53,8 @@ async function ProfileContent({
           <h2 className="text-sm font-semibold text-muted">Hobbies</h2>
           <div className="mt-3 flex flex-wrap gap-2">
             {user.hobbies.map((h) => (
-              <Tag key={h} variant={shared.has(h) ? "active" : "soft"}>
-                {shared.has(h) ? `${h} · shared` : h}
+              <Tag key={h} variant={sharedHobbies.has(h) ? "active" : "soft"}>
+                {sharedHobbies.has(h) ? `${h} · shared` : h}
               </Tag>
             ))}
           </div>
@@ -82,6 +76,12 @@ async function ProfileContent({
           {/* You share */}
           <section className="rounded-2xl bg-brand p-6 text-white">
             <h2 className="text-lg font-bold">You share</h2>
+            {match.sharedClasses.length === 0 && (
+              <p className="mt-2 text-sm text-white/80">
+                No classes in common this week
+                {match.sharedHobbies.length ? `, but you both like ${match.sharedHobbies.join(", ")}` : ""}.
+              </p>
+            )}
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               {match.sharedClasses.map((c) => (
                 <div key={c.name} className="rounded-xl bg-white/15 p-4">
