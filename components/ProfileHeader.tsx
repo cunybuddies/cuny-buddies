@@ -21,7 +21,7 @@ export default function ProfileHeader({
   return (
     <header className="rounded-2xl border border-border bg-surface p-6 sm:p-8">
       <div className="flex flex-col gap-6 sm:flex-row sm:items-start">
-        <Avatar initials={initials(user)} size="lg" />
+        <Avatar initials={initials(user)} size="lg" userId={user.id} />
 
         <div className="flex-1">
           <div className="flex flex-wrap items-center gap-3">
