@@ -106,36 +106,82 @@ export function summarizeHeartbeats(beats: Heartbeat[]) {
   };
 }
 
+// The team works in New York, so sprint days run midnight to midnight there.
+export const TIME_ZONE = "America/New_York";
+
+// Minutes the zone is ahead of UTC at an instant (-300 for EST, -240 for EDT).
+function offsetMinutes(ms: number, timeZone: string): number {
+  const name = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "longOffset" })
+    .formatToParts(new Date(ms))
+    .find((p) => p.type === "timeZoneName")?.value; // "GMT-05:00"
+  const m = name?.match(/GMT([+-])(\d{2}):(\d{2})/);
+  return m ? (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) : 0;
+}
+
+// Midnight that starts `date` ("YYYY-MM-DD") in the zone, as epoch ms.
+export function dayStart(date: string, timeZone = TIME_ZONE): number {
+  const utcMidnight = Date.parse(`${date}T00:00:00Z`);
+  // Two passes: the offset at the estimate is the one in force at local
+  // midnight, which matters on the days clocks change.
+  const estimate = utcMidnight - offsetMinutes(utcMidnight, timeZone) * 60e3;
+  return utcMidnight - offsetMinutes(estimate, timeZone) * 60e3;
+}
+
+// Last millisecond of `date` in the zone.
+export function dayEnd(date: string, timeZone = TIME_ZONE): number {
+  const next = new Date(Date.parse(`${date}T00:00:00Z`) + 864e5).toISOString().slice(0, 10);
+  return dayStart(next, timeZone) - 1;
+}
+
+// The zone's calendar date of an instant.
+export function localDate(ms: number, timeZone = TIME_ZONE): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(
+    new Date(ms),
+  );
+}
+
 export interface Issue {
   created_at: string;
   closed_at: string | null;
 }
 
-// Open issues at the end of each UTC day; "planned" = open or created by the
-// end of the first day. Ideal falls linearly from planned to 0.
-export function burndown(issues: Issue[], since: string, until: string) {
-  const dayEnd = (date: string) => Date.parse(`${date}T23:59:59.999Z`);
-  const openAt = (t: number) =>
-    issues.filter(
-      (i) => Date.parse(i.created_at) <= t && !(i.closed_at && Date.parse(i.closed_at) <= t),
-    ).length;
+// Remaining tickets at the end of each sprint day (New York time), after a
+// start row. Planned = created by the end of the first day (sprint planning);
+// added = created later, shown separately so scope added mid-sprint doesn't
+// read as missed work. The ideal line burns the planned tickets to 0.
+export function burndown(issues: Issue[], since: string, until: string, timeZone = TIME_ZONE) {
+  const start = dayStart(since, timeZone);
+  const end = dayEnd(until, timeZone);
+  const isPlanned = (i: Issue) => Date.parse(i.created_at) <= dayEnd(since, timeZone);
+  const openAt = (t: number, list: Issue[]) =>
+    list.filter((i) => Date.parse(i.created_at) <= t && !(i.closed_at && Date.parse(i.closed_at) <= t)).length;
 
+  const planned = issues.filter(isPlanned);
+  const added = issues.filter((i) => !isPlanned(i));
   const dates: string[] = [];
-  for (let t = dayEnd(since); t <= dayEnd(until); t += 864e5) {
-    dates.push(new Date(t).toISOString().slice(0, 10));
+  for (let d = since; d <= until; d = new Date(Date.parse(`${d}T00:00:00Z`) + 864e5).toISOString().slice(0, 10)) {
+    dates.push(d);
   }
-  const planned = issues.filter((i) => Date.parse(i.created_at) <= dayEnd(since)).length;
-  const inSprint = (t: string | null) =>
-    t != null && Date.parse(t) >= Date.parse(`${since}T00:00:00Z`) && Date.parse(t) <= dayEnd(until);
+  const inSprint = (t: string | null) => t != null && Date.parse(t) >= start && Date.parse(t) <= end;
 
   return {
-    planned,
-    added: issues.length - planned,
+    planned: planned.length,
+    added: added.length,
     closed: issues.filter((i) => inSprint(i.closed_at)).length,
-    days: dates.map((date, i) => ({
-      date,
-      open: openAt(dayEnd(date)),
-      ideal: round(dates.length > 1 ? planned * (1 - i / (dates.length - 1)) : 0),
-    })),
+    plannedClosed: planned.filter((i) => inSprint(i.closed_at)).length,
+    days: [
+      { date: "start", planned: planned.length, added: 0, ideal: planned.length },
+      ...dates.map((date, i) => ({
+        date,
+        planned: openAt(dayEnd(date, timeZone), planned),
+        added: openAt(dayEnd(date, timeZone), added),
+        ideal: round(planned.length * (1 - (i + 1) / dates.length)),
+      })),
+    ],
   };
+}
+
+// True when a test file runs against a real (in-memory) MongoDB.
+export function usesDatabase(source: string): boolean {
+  return /mongodb-memory-server/.test(source);
 }

@@ -6,10 +6,10 @@ on:
   workflow_dispatch:
     inputs:
       since:
-        description: "Sprint start (YYYY-MM-DD, UTC)"
+        description: "Sprint start (YYYY-MM-DD, New York time)"
         required: true
       until:
-        description: "Sprint end (YYYY-MM-DD, UTC)"
+        description: "Sprint end (YYYY-MM-DD, New York time)"
         required: true
       milestone:
         description: "Milestone title for the burndown (optional)"

@@ -3,12 +3,16 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   burndown,
+  dayEnd,
+  dayStart,
   deployments,
   formatStats,
+  localDate,
   octocovCoverage,
   percent,
   stats,
   summarizeHeartbeats,
+  usesDatabase,
 } from "@/lib/metrics";
 
 describe("stats", () => {
@@ -91,22 +95,45 @@ describe("summarizeHeartbeats", () => {
   });
 });
 
+describe("New York days", () => {
+  it("finds midnight in EST, EDT, and on the days clocks change", () => {
+    expect(new Date(dayStart("2026-11-10")).toISOString()).toBe("2026-11-10T05:00:00.000Z");
+    expect(new Date(dayStart("2026-07-01")).toISOString()).toBe("2026-07-01T04:00:00.000Z");
+    expect(new Date(dayStart("2026-11-01")).toISOString()).toBe("2026-11-01T04:00:00.000Z"); // still EDT at midnight
+    expect(new Date(dayStart("2026-03-08")).toISOString()).toBe("2026-03-08T05:00:00.000Z"); // still EST at midnight
+    expect(new Date(dayEnd("2026-11-23")).toISOString()).toBe("2026-11-24T04:59:59.999Z");
+  });
+
+  it("dates an evening timestamp by the New York calendar", () => {
+    expect(localDate(Date.parse("2026-11-24T03:25:00Z"))).toBe("2026-11-23");
+  });
+});
+
 describe("burndown", () => {
-  it("counts open issues per day against a linear ideal", () => {
+  it("burns planned tickets down by New York day, with added ones shown apart", () => {
     const b = burndown(
       [
-        { created_at: "2026-11-09T12:00:00Z", closed_at: "2026-11-11T12:00:00Z" },
-        { created_at: "2026-11-10T08:00:00Z", closed_at: null },
-        { created_at: "2026-11-11T08:00:00Z", closed_at: "2026-11-12T08:00:00Z" }, // added mid-sprint
+        // Planned. Closed 9 PM Nov 11 in New York, which is Nov 12 in UTC.
+        { created_at: "2026-11-10T14:00:00Z", closed_at: "2026-11-12T02:00:00Z" },
+        { created_at: "2026-11-10T20:00:00Z", closed_at: null }, // planned, still open
+        { created_at: "2026-11-11T15:00:00Z", closed_at: "2026-11-13T03:00:00Z" }, // added mid-sprint
       ],
       "2026-11-10",
       "2026-11-12",
     );
-    expect(b).toMatchObject({ planned: 2, added: 1, closed: 2 });
+    expect(b).toMatchObject({ planned: 2, added: 1, closed: 2, plannedClosed: 1 });
     expect(b.days).toEqual([
-      { date: "2026-11-10", open: 2, ideal: 2 },
-      { date: "2026-11-11", open: 2, ideal: 1 },
-      { date: "2026-11-12", open: 1, ideal: 0 },
+      { date: "start", planned: 2, added: 0, ideal: 2 },
+      { date: "2026-11-10", planned: 2, added: 0, ideal: 1.3 },
+      { date: "2026-11-11", planned: 1, added: 1, ideal: 0.7 },
+      { date: "2026-11-12", planned: 1, added: 0, ideal: 0 },
     ]);
+  });
+});
+
+describe("usesDatabase", () => {
+  it("spots test files that start an in-memory MongoDB", () => {
+    expect(usesDatabase('import { MongoMemoryServer } from "mongodb-memory-server";')).toBe(true);
+    expect(usesDatabase('import { describe } from "vitest";')).toBe(false);
   });
 });
