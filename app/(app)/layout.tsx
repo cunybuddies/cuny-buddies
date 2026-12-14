@@ -1,6 +1,7 @@
 import { Suspense, type ReactNode } from "react";
 import { connection } from "next/server";
 import { withAuth } from "@workos-inc/authkit-nextjs";
+import { FriendsProvider } from "@/components/FriendsProvider";
 import Sidebar from "@/components/Sidebar";
 
 async function AuthenticatedAppLayout({ children }: { children: ReactNode }) {
@@ -8,10 +9,12 @@ async function AuthenticatedAppLayout({ children }: { children: ReactNode }) {
   await withAuth({ ensureSignedIn: true });
 
   return (
-    <div className="flex min-h-screen bg-bg">
-      <Sidebar />
-      <main className="flex-1 p-6 sm:p-10">{children}</main>
-    </div>
+    <FriendsProvider>
+      <div className="flex min-h-screen bg-bg">
+        <Sidebar />
+        <main className="flex-1 p-6 sm:p-10">{children}</main>
+      </div>
+    </FriendsProvider>
   );
 }
 

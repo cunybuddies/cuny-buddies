@@ -3,16 +3,19 @@ import Button from "@/components/Button";
 import Tag from "@/components/Tag";
 import { campusName } from "@/lib/campuses";
 import { displayName, initials, type User } from "@/lib/types";
+import type { ReactNode } from "react";
 
 // Full-width, TikTok-style profile header: avatar left, identity + stats + bio
 // + actions right, spanning the page.
 export default function ProfileHeader({
   user,
   matchPercent,
+  friendAction,
   showActions = true,
 }: {
   user: User;
   matchPercent?: number;
+  friendAction: ReactNode;
   showActions?: boolean;
 }) {
   return (
@@ -44,7 +47,7 @@ export default function ProfileHeader({
 
           {showActions && (
             <div className="mt-6 flex flex-wrap gap-3">
-              <Button>Add friend</Button>
+              {friendAction}
               <Button variant="outline" disabled>
                 Message
               </Button>
