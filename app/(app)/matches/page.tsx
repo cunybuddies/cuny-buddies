@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import Avatar from "@/components/Avatar";
+import FriendsDevPanel from "@/components/FriendsDevPanel";
 import IncomingRequests from "@/components/IncomingRequests";
+import UnseenRequestsBadge from "@/components/UnseenRequestsBadge";
 import { campusName } from "@/lib/campuses";
 import {
   getCurrentUser,
@@ -59,7 +61,10 @@ async function MatchesContent({
               : "text-muted hover:text-foreground"
           }`}
         >
-          Requests
+          <span className="inline-flex items-center gap-2">
+            Requests
+            <UnseenRequestsBadge />
+          </span>
         </Link>
       </nav>
 
@@ -69,6 +74,7 @@ async function MatchesContent({
           className="mt-6"
         >
           <IncomingRequests currentInterests={currentInterests} />
+          <FriendsDevPanel />
         </section>
       ) : (
         <section

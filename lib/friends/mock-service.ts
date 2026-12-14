@@ -27,6 +27,7 @@ export interface MockFriendsService extends FriendsService {
   /** Client code should call this after mount to load persisted state. */
   hydrate(): Promise<void>;
   simulateIncomingRequest(userId: string): Promise<void>;
+  reset(): Promise<void>;
 }
 
 export interface MockFriendsServiceOptions {
@@ -293,6 +294,12 @@ export function createMockFriendsService(
 
   const service: MockFriendsService = {
     hydrate,
+
+    async reset(): Promise<void> {
+      persist({ version: 1, requests: [] });
+      hydrated = true;
+      hydration = Promise.resolve();
+    },
 
     async getStatus(userId): Promise<ConnectionStatus> {
       await prepare();

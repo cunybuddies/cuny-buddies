@@ -9,8 +9,9 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { currentUser } from "@/lib/mock-data";
+import { currentUser, mockUsers } from "@/lib/mock-data";
 import { mockFriendsService } from "@/lib/friends/mock-service";
+import type { MockFriendsService } from "@/lib/friends/mock-service";
 import type { User } from "@/lib/types";
 import type {
   ConnectionStatus,
@@ -22,6 +23,7 @@ interface FriendsContextValue {
   currentUserId: string;
   statuses: Partial<Record<string, ConnectionStatus>>;
   incomingRequests: User[];
+  unseenCount: number;
   ready: boolean;
   error: string | null;
   refreshStatus(userId: string): Promise<ConnectionStatus>;
@@ -29,12 +31,20 @@ interface FriendsContextValue {
   refreshIncoming(): Promise<User[]>;
   acceptIncoming(userId: string): Promise<void>;
   declineIncoming(userId: string): Promise<void>;
+  developmentTools: FriendsDevelopmentTools | null;
+}
+
+interface FriendsDevelopmentTools {
+  users: User[];
+  simulateIncomingRequest(userId: string): Promise<void>;
+  reset(): Promise<void>;
 }
 
 interface FriendsState {
   service: FriendsService;
   statuses: Partial<Record<string, ConnectionStatus>>;
   incomingRequests: User[];
+  unseenCount: number;
   ready: boolean;
   error: string | null;
 }
@@ -51,9 +61,21 @@ function stateForService(
         service,
         statuses: {},
         incomingRequests: [],
+        unseenCount: 0,
         ready: true,
         error: null,
       };
+}
+
+function isDevelopmentMockService(
+  service: FriendsService,
+): service is MockFriendsService {
+  return (
+    "simulateIncomingRequest" in service &&
+    typeof service.simulateIncomingRequest === "function" &&
+    "reset" in service &&
+    typeof service.reset === "function"
+  );
 }
 
 function isHydratable(
@@ -75,6 +97,7 @@ export function FriendsProvider({
     service,
     statuses: {},
     incomingRequests: [],
+    unseenCount: 0,
     ready: false,
     error: null,
   }));
@@ -85,11 +108,13 @@ export function FriendsProvider({
     void (async () => {
       try {
         if (isHydratable(service)) await service.hydrate();
+        const unseenCount = await service.unseenCount();
         if (active) {
           setState({
             service,
             statuses: {},
             incomingRequests: [],
+            unseenCount,
             ready: true,
             error: null,
           });
@@ -100,6 +125,7 @@ export function FriendsProvider({
             service,
             statuses: {},
             incomingRequests: [],
+            unseenCount: 0,
             ready: false,
             error:
               cause instanceof Error
@@ -159,7 +185,7 @@ export function FriendsProvider({
         }
       }
       for (const user of incomingRequests) statuses[user.id] = "received";
-      return { ...base, incomingRequests, statuses };
+      return { ...base, incomingRequests, statuses, unseenCount: 0 };
     });
     return incomingRequests;
   }, [service]);
@@ -200,6 +226,68 @@ export function FriendsProvider({
     [service],
   );
 
+  const simulateIncomingRequest = useCallback(
+    async (userId: string) => {
+      if (!isDevelopmentMockService(service)) {
+        throw new Error("Mock development tools are unavailable.");
+      }
+      const status = await service.getStatus(userId);
+      if (status !== "none") {
+        throw new Error("Reset mock state before using this connected profile.");
+      }
+      await service.simulateIncomingRequest(userId);
+      const [incomingRequests, unseenCount] = await Promise.all([
+        service.listIncoming(),
+        service.unseenCount(),
+      ]);
+      setState((current) => {
+        const base = stateForService(current, service);
+        return {
+          ...base,
+          incomingRequests,
+          unseenCount,
+          statuses: { ...base.statuses, [userId]: "received" },
+        };
+      });
+    },
+    [service],
+  );
+
+  const resetMockState = useCallback(async () => {
+    if (!isDevelopmentMockService(service)) {
+      throw new Error("Mock development tools are unavailable.");
+    }
+    await service.reset();
+    const [incomingRequests, unseenCount] = await Promise.all([
+      service.listIncoming(),
+      service.unseenCount(),
+    ]);
+    setState({
+      service,
+      statuses: Object.fromEntries(
+        mockUsers.map((user) => [user.id, "none" as const]),
+      ),
+      incomingRequests,
+      unseenCount,
+      ready: true,
+      error: null,
+    });
+  }, [service]);
+
+  const developmentTools = useMemo<FriendsDevelopmentTools | null>(() => {
+    if (
+      process.env.NODE_ENV !== "development" ||
+      !isDevelopmentMockService(service)
+    ) {
+      return null;
+    }
+    return {
+      users: mockUsers.filter((user) => user.id !== currentUserId),
+      simulateIncomingRequest,
+      reset: resetMockState,
+    };
+  }, [service, currentUserId, simulateIncomingRequest, resetMockState]);
+
   const value = useMemo(() => {
     const activeState =
       state.service === service
@@ -208,6 +296,7 @@ export function FriendsProvider({
             service,
             statuses: {},
             incomingRequests: [],
+            unseenCount: 0,
             ready: false,
             error: null,
           };
@@ -216,6 +305,7 @@ export function FriendsProvider({
       currentUserId,
       statuses: activeState.statuses,
       incomingRequests: activeState.incomingRequests,
+      unseenCount: activeState.unseenCount,
       ready: activeState.ready,
       error: activeState.error,
       refreshStatus,
@@ -223,6 +313,7 @@ export function FriendsProvider({
       refreshIncoming,
       acceptIncoming,
       declineIncoming,
+      developmentTools,
     };
   }, [
     service,
@@ -233,6 +324,7 @@ export function FriendsProvider({
     refreshIncoming,
     acceptIncoming,
     declineIncoming,
+    developmentTools,
   ]);
 
   return (

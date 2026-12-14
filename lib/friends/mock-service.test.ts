@@ -136,6 +136,19 @@ describe("mock friends service", () => {
     await expect(service.getStatus("leo-p")).resolves.toBe("friends");
   });
 
+  it("resets mock state so a fresh incoming request can be simulated", async () => {
+    const storage = createMemoryStorage();
+    const service = fastService(storage);
+
+    await service.reset();
+    const refreshed = fastService(storage);
+    await expect(refreshed.listIncoming()).resolves.toEqual([]);
+    await expect(refreshed.unseenCount()).resolves.toBe(0);
+    await refreshed.simulateIncomingRequest("maya-r");
+    await expect(refreshed.getStatus("maya-r")).resolves.toBe("received");
+    await expect(refreshed.unseenCount()).resolves.toBe(1);
+  });
+
   it("delays service operations by about 300 milliseconds by default", async () => {
     vi.useFakeTimers();
     const service = createMockFriendsService({ storage: null });

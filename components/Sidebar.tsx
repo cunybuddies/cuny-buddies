@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { logout } from "@/app/actions/auth";
+import UnseenRequestsBadge from "@/components/UnseenRequestsBadge";
 
 const nav: { href: string; label: string; icon: ReactNode }[] = [
   {
@@ -73,7 +74,8 @@ export default function Sidebar() {
             >
               {item.icon}
             </svg>
-            {item.label}
+            <span className="flex-1">{item.label}</span>
+            {item.href === "/matches" && <UnseenRequestsBadge />}
           </Link>
         );
       })}
