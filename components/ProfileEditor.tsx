@@ -68,7 +68,7 @@ function userToForm(u: User): FormState {
     firstName: u.firstName,
     lastName: u.lastName,
     showLastInitialOnly: u.showLastInitialOnly,
-    age: String(u.age),
+    age: u.age ? String(u.age) : "",
     gender: u.gender,
     showGender: u.showGender,
     // Saved profiles always have a valid campusId (the server checks it).
