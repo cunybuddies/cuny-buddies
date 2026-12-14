@@ -27,7 +27,12 @@ import {
 } from "@/lib/schedule/model";
 import { parseScheduleBuilder } from "@/lib/schedule/parse";
 import { ScheduleFileError, readPdfLines } from "@/lib/schedule/pdf";
-import { loadPreferredSchedule, loadSchedule, saveSchedule } from "@/lib/schedule/storage";
+import {
+  loadPreferredSchedule,
+  loadSchedule,
+  saveSchedule,
+  unsavedReason,
+} from "@/lib/schedule/storage";
 
 const SCHEDULE_BUILDER = "https://sb.cunyfirst.cuny.edu/criteria";
 const TIMES = Array.from({ length: (DAY_END - DAY_START) / 15 + 1 }, (_, i) => DAY_START + i * 15);
@@ -92,15 +97,13 @@ export default function ScheduleSetup({ onFinish }: { onFinish?: () => void }) {
     if (result === "saved") setHasStored(true);
   }
 
-  // Onboarding can't move on while the latest change is unsaved. Saved to
-  // the account is enough, even if this browser couldn't keep a copy.
+  // Onboarding can't move on while the latest change is unsaved or still
+  // uploading. Saved to the account is enough, even if this browser couldn't
+  // keep a copy.
   function finish() {
-    if (saveState === "invalid") {
-      setError("Your latest change isn't saved yet. Fix the problem above before finishing.");
-      return;
-    }
-    if ((saveState === "saved" || saveState === "unavailable") && accountSaved === false) {
-      setError("Your schedule isn't saved to your account yet. Select Try again, then finish.");
+    const reason = unsavedReason(saveState, accountSaved);
+    if (reason) {
+      setError(reason);
       return;
     }
     onFinish?.();
@@ -374,7 +377,7 @@ export default function ScheduleSetup({ onFinish }: { onFinish?: () => void }) {
             )}
           </span>
           {onFinish && (
-            <Button type="button" onClick={finish}>
+            <Button type="button" onClick={finish} disabled={(saveState === "saved" || saveState === "unavailable") && accountSaved === null}>
               Finish
             </Button>
           )}
