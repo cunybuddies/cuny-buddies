@@ -2,7 +2,7 @@
 // this week (from saved schedules), classes, and hobbies. Pure, so it's tested
 // without a database.
 
-import { suggestIcebreaker } from "@/lib/icebreakers";
+import { suggestIcebreakers } from "@/lib/icebreakers";
 import {
   dayOf,
   formatTime,
@@ -29,6 +29,7 @@ export interface Match extends MatchDetail {
   sharedFreeMinutes: number;
   sharedFreeBlocks: Block[];
   sharedHobbies: string[];
+  ideas: string[];
 }
 
 function merge(intervals: Interval[]): Interval[] {
@@ -124,6 +125,14 @@ export function matchStudent(me: Student, other: Student, today: string): Match 
         : null,
     }));
 
+  const ideas = suggestIcebreakers({
+    fromName: me.user.firstName,
+    toName: other.user.firstName,
+    sharedClasses: classes.map((c) => c.name.split(" · ")[1] ?? c.name),
+    sharedFreeBlocks,
+    sharedHobbies: hobbies,
+  });
+
   return {
     user: other.user,
     userId: other.user.id,
@@ -133,13 +142,8 @@ export function matchStudent(me: Student, other: Student, today: string): Match 
     sharedFreeMinutes,
     sharedFreeBlocks,
     sharedHobbies: hobbies,
-    idea: suggestIcebreaker({
-      fromName: me.user.firstName,
-      toName: other.user.firstName,
-      sharedClasses: classes.map((c) => c.name.split(" · ")[1] ?? c.name),
-      sharedFreeBlocks,
-      sharedHobbies: hobbies,
-    }),
+    idea: ideas[0],
+    ideas,
   };
 }
 

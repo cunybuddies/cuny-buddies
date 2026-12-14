@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Button from "@/components/Button";
 import { useFriends } from "@/components/FriendsProvider";
+import { chatHref } from "@/lib/chat/model";
 
 type Toast = { kind: "success" | "error"; message: string } | null;
 
@@ -139,9 +140,12 @@ export default function FriendButton({
       Accept
     </Button>
   ) : (
-    <span className="inline-flex min-h-11 items-center px-5 text-sm font-semibold">
-      Friends
-    </span>
+    <div className="flex flex-wrap items-center gap-3">
+      <span className="inline-flex min-h-11 items-center px-5 text-sm font-semibold">Friends</span>
+      <Button href={chatHref(profileUserId)} variant="outline" className="min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
+        Message
+      </Button>
+    </div>
   );
 
   return (

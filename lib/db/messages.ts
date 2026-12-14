@@ -1,0 +1,104 @@
+import "server-only";
+
+import { MongoServerError, ObjectId, type Filter } from "mongodb";
+import type { ChatMessage, ChatPage } from "@/lib/chat/model";
+import { getDb } from "@/lib/db/client";
+import { listStatuses, pairId } from "@/lib/db/friends";
+import { COLLECTIONS } from "@/lib/db/schema";
+
+type MessageDoc = {
+  _id: ObjectId;
+  friendshipId: string;
+  senderId: string;
+  recipientId: string;
+  text: string;
+  createdAt: Date;
+  readAt: Date | null;
+  retryKey: string;
+};
+
+const PAGE_SIZE = 50;
+
+function messages() {
+  return getDb().collection<MessageDoc>(COLLECTIONS.messages);
+}
+
+function toMessage(doc: MessageDoc): ChatMessage {
+  return {
+    id: doc._id.toHexString(),
+    senderId: doc.senderId,
+    text: doc.text,
+    createdAt: doc.createdAt.toISOString(),
+  };
+}
+
+function findCursor(friendshipId: string, id: string) {
+  return messages().findOne({ friendshipId, _id: new ObjectId(id) });
+}
+
+export async function listMessages(me: string, friendId: string, before: string | null): Promise<ChatPage | null> {
+  const friendshipId = pairId(me, friendId);
+  const filter: Filter<MessageDoc> = { friendshipId };
+  if (before) {
+    const cursor = await findCursor(friendshipId, before);
+    if (!cursor) return null;
+    filter.$or = [
+      { createdAt: { $lt: cursor.createdAt } },
+      { createdAt: cursor.createdAt, _id: { $lt: cursor._id } },
+    ];
+  }
+  const docs = await messages().find(filter).sort({ createdAt: -1, _id: -1 }).limit(PAGE_SIZE + 1).toArray();
+  const page = docs.slice(0, PAGE_SIZE).reverse().map(toMessage);
+  return { messages: page, nextBefore: docs.length > PAGE_SIZE ? page[0].id : null };
+}
+
+export async function sendMessage(me: string, friendId: string, text: string, retryKey: string) {
+  const doc: MessageDoc = {
+    _id: new ObjectId(),
+    friendshipId: pairId(me, friendId),
+    senderId: me,
+    recipientId: friendId,
+    text,
+    createdAt: new Date(),
+    readAt: null,
+    retryKey,
+  };
+  try {
+    await messages().insertOne(doc);
+    return { message: toMessage(doc), created: true };
+  } catch (error) {
+    if (!(error instanceof MongoServerError && error.code === 11000)) throw error;
+    const previous = await messages().findOne({ senderId: me, retryKey });
+    if (!previous) throw error;
+    if (previous.recipientId !== friendId || previous.text !== text) return null;
+    return { message: toMessage(previous), created: false };
+  }
+}
+
+export async function markMessagesRead(me: string, friendId: string, through: string) {
+  const friendshipId = pairId(me, friendId);
+  const cursor = await findCursor(friendshipId, through);
+  if (!cursor) return false;
+  await messages().updateMany(
+    {
+      friendshipId,
+      senderId: friendId,
+      recipientId: me,
+      readAt: null,
+      $or: [
+        { createdAt: { $lt: cursor.createdAt } },
+        { createdAt: cursor.createdAt, _id: { $lte: cursor._id } },
+      ],
+    },
+    { $set: { readAt: new Date() } },
+  );
+  return true;
+}
+
+export async function listUnreadFriends(me: string) {
+  const [senderIds, statuses] = await Promise.all([
+    messages().distinct("senderId", { recipientId: me, readAt: null }),
+    listStatuses(me),
+  ]);
+  return senderIds.filter((id) => statuses[id] === "friends");
+}

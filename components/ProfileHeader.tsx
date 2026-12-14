@@ -1,5 +1,4 @@
 import Avatar from "@/components/Avatar";
-import Button from "@/components/Button";
 import Tag from "@/components/Tag";
 import { campusName } from "@/lib/campuses";
 import { displayName, initials, type User } from "@/lib/types";
@@ -48,9 +47,6 @@ export default function ProfileHeader({
           {showActions && (
             <div className="mt-6 flex flex-wrap gap-3">
               {friendAction}
-              <Button variant="outline" disabled>
-                Message
-              </Button>
             </div>
           )}
         </div>

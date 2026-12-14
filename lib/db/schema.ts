@@ -7,7 +7,12 @@ import { CAMPUS_IDS } from "@/lib/campuses";
 
 export const DB_NAME = "cuny-buddies";
 
-export const COLLECTIONS = { users: "users", schedules: "schedules", friendships: "friendships" } as const;
+export const COLLECTIONS = {
+  users: "users",
+  schedules: "schedules",
+  friendships: "friendships",
+  messages: "messages",
+} as const;
 
 const stringArray = { bsonType: "array", items: { bsonType: "string" } };
 
@@ -119,6 +124,23 @@ export const friendshipsValidator = {
   },
 };
 
+export const messagesValidator = {
+  $jsonSchema: {
+    bsonType: "object",
+    required: ["_id", "friendshipId", "senderId", "recipientId", "text", "createdAt", "readAt", "retryKey"],
+    properties: {
+      _id: { bsonType: "objectId" },
+      friendshipId: { bsonType: "string" },
+      senderId: { bsonType: "string" },
+      recipientId: { bsonType: "string" },
+      text: { bsonType: "string", minLength: 1, maxLength: 2_000 },
+      createdAt: { bsonType: "date" },
+      readAt: { bsonType: ["date", "null"] },
+      retryKey: { bsonType: "string" },
+    },
+  },
+};
+
 async function applyValidator(db: Db, name: string, validator: object) {
   const [existing] = await db.listCollections({ name }, { nameOnly: false }).toArray();
   if (!existing) {
@@ -134,10 +156,15 @@ export async function ensureSchema(db: Db) {
   await applyValidator(db, COLLECTIONS.users, usersValidator);
   await applyValidator(db, COLLECTIONS.schedules, schedulesValidator);
   await applyValidator(db, COLLECTIONS.friendships, friendshipsValidator);
+  await applyValidator(db, COLLECTIONS.messages, messagesValidator);
 
   // Campus is the primary filter for listing and matching.
   await db.collection(COLLECTIONS.users).createIndex({ campusId: 1 });
   // Incoming requests and friend lists, from either side.
   await db.collection(COLLECTIONS.friendships).createIndex({ to: 1, status: 1 });
   await db.collection(COLLECTIONS.friendships).createIndex({ from: 1, status: 1 });
+  const messages = db.collection(COLLECTIONS.messages);
+  await messages.createIndex({ friendshipId: 1, createdAt: -1, _id: -1 });
+  await messages.createIndex({ recipientId: 1, readAt: 1, senderId: 1 });
+  await messages.createIndex({ senderId: 1, retryKey: 1 }, { unique: true });
 }

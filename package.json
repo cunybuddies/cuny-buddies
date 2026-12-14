@@ -23,6 +23,7 @@
   },
   "dependencies": {
     "@sentry/nextjs": "^11.12.0",
+    "@tanstack/react-query": "^5.108.7",
     "@vercel/functions": "^3.11.1",
     "@workos-inc/authkit-nextjs": "^4.6.3",
     "mongodb": "^7.10.0",
