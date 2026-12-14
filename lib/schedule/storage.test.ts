@@ -24,10 +24,13 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals());
 
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
 describe("saveSchedule", () => {
-  it("sends a saved schedule to the account", () => {
+  it("sends a saved schedule to the account", async () => {
     const schedule = emptySchedule("manual");
     expect(saveSchedule(schedule)).toBe("saved");
+    await settle();
     expect(fetchMock).toHaveBeenCalledWith("/api/schedule", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -49,8 +52,6 @@ describe("saveSchedule", () => {
 });
 
 describe("saveSchedule upload result", () => {
-  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-
   it("reports true when the account saved it", async () => {
     const onUpload = vi.fn();
     saveSchedule(emptySchedule("manual"), onUpload);
@@ -83,6 +84,34 @@ describe("saveSchedule upload result", () => {
     await settle();
     expect(first).not.toHaveBeenCalled();
     expect(second).toHaveBeenCalledWith(true);
+  });
+
+  it("waits for the first upload to finish before sending the next", async () => {
+    let finishFirst!: (response: Response) => void;
+    fetchMock.mockImplementationOnce(() => new Promise((resolve) => (finishFirst = resolve)));
+    const first = { ...emptySchedule("manual"), warnings: ["first"] };
+    const second = { ...emptySchedule("manual"), warnings: ["second"] };
+    const onUpload = vi.fn();
+    saveSchedule(first);
+    saveSchedule(second, onUpload);
+    await settle();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    finishFirst(new Response(null, { status: 200 }));
+    await settle();
+    const bodies = fetchMock.mock.calls.map(([, init]) => JSON.parse(init!.body as string).warnings);
+    expect(bodies).toEqual([["first"], ["second"]]);
+    expect(onUpload).toHaveBeenCalledWith(true);
+  });
+
+  it("still sends the next upload when the previous one fails", async () => {
+    fetchMock.mockRejectedValueOnce(new Error("offline"));
+    const onUpload = vi.fn();
+    saveSchedule(emptySchedule("manual"));
+    saveSchedule(emptySchedule("manual"), onUpload);
+    await settle();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(onUpload).toHaveBeenCalledWith(true);
   });
 });
 

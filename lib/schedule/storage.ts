@@ -6,6 +6,9 @@ import { scheduleSchema, type Schedule } from "@/lib/schedule/model";
 const KEY = "cuny-buddies:schedule";
 
 let lastUpload = 0;
+// Uploads go out one at a time, so the server saves them in the order they
+// were made, not the order they arrive.
+let uploads: Promise<unknown> = Promise.resolve();
 
 export function loadSchedule(): Schedule | null {
   try {
@@ -67,11 +70,15 @@ export function saveSchedule(
     const body = JSON.stringify(parsed.data);
     localStorage.setItem(KEY, body);
     const upload = ++lastUpload;
-    void fetch("/api/schedule", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body,
-    })
+    const request = uploads.then(() =>
+      fetch("/api/schedule", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body,
+      }),
+    );
+    uploads = request.catch(() => undefined);
+    void request
       .then((response) => response.ok, () => false)
       .then((saved) => {
         if (upload === lastUpload) onUpload?.(saved);
