@@ -92,13 +92,14 @@ export default function ScheduleSetup({ onFinish }: { onFinish?: () => void }) {
     if (result === "saved") setHasStored(true);
   }
 
-  // Onboarding can't move on while the latest change is unsaved.
+  // Onboarding can't move on while the latest change is unsaved. Saved to
+  // the account is enough, even if this browser couldn't keep a copy.
   function finish() {
-    if (saveState === "unavailable" || saveState === "invalid") {
+    if (saveState === "invalid") {
       setError("Your latest change isn't saved yet. Fix the problem above before finishing.");
       return;
     }
-    if (saveState === "saved" && accountSaved === false) {
+    if ((saveState === "saved" || saveState === "unavailable") && accountSaved === false) {
       setError("Your schedule isn't saved to your account yet. Select Try again, then finish.");
       return;
     }
@@ -127,20 +128,18 @@ export default function ScheduleSetup({ onFinish }: { onFinish?: () => void }) {
         setError("We read your schedule, but part of it isn't in the format we expect. Try printing it again, or add your free time manually.");
         return;
       }
-      // An import that can't be stored stays on this screen instead of looking saved.
+      // An import that can't be saved stays on this screen instead of looking
+      // saved. One the browser can't store still goes to the account, and the
+      // review screen shows whether that worked.
       setAccountSaved(null);
       const result = saveSchedule(checked.data, setAccountSaved);
-      if (result !== "saved") {
-        setError(
-          result === "unavailable"
-            ? "This browser couldn't store your schedule (private window or full storage). Check storage settings and try again."
-            : "We read your schedule, but part of it isn't in the format we expect. Try printing it again, or add your free time manually.",
-        );
+      if (result === "invalid") {
+        setError("We read your schedule, but part of it isn't in the format we expect. Try printing it again, or add your free time manually.");
         return;
       }
       setSchedule(checked.data);
-      setSaveState("saved");
-      setHasStored(true);
+      setSaveState(result);
+      if (result === "saved") setHasStored(true);
       setWeek(initialWeek(checked.data, localToday()));
       setStep("review");
     } catch (e) {
@@ -356,9 +355,16 @@ export default function ScheduleSetup({ onFinish }: { onFinish?: () => void }) {
                 </button>
               </span>
             )}
-            {saveState === "unavailable" && (
+            {saveState === "unavailable" && accountSaved === null && <span className="text-muted">Saving to your account…</span>}
+            {saveState === "unavailable" && accountSaved && (
+              <span className="text-brand">Saved to your account (not in this browser)</span>
+            )}
+            {saveState === "unavailable" && accountSaved === false && (
               <span role="alert" className="text-red-700">
-                Couldn&apos;t save in this browser. Check storage settings.
+                Couldn&apos;t save in this browser or to your account. Check storage settings.{" "}
+                <button type="button" className="underline" onClick={() => { setError(""); update(schedule); }}>
+                  Try again
+                </button>
               </span>
             )}
             {saveState === "invalid" && (

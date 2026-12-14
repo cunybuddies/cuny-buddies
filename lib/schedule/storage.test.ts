@@ -44,6 +44,19 @@ describe("saveSchedule", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("still sends the schedule to the account when the browser can't store it", async () => {
+    vi.stubGlobal("localStorage", {
+      setItem: () => {
+        throw new Error("QuotaExceededError");
+      },
+    });
+    const onUpload = vi.fn();
+    expect(saveSchedule(emptySchedule("manual"), onUpload)).toBe("unavailable");
+    await settle();
+    expect(fetchMock).toHaveBeenCalledWith("/api/schedule", expect.objectContaining({ method: "POST" }));
+    expect(onUpload).toHaveBeenCalledWith(true);
+  });
+
   it("keeps the browser copy when the request fails", () => {
     fetchMock.mockRejectedValueOnce(new Error("offline"));
     expect(saveSchedule(emptySchedule("manual"))).toBe("saved");

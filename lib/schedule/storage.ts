@@ -58,31 +58,32 @@ export async function loadPreferredSchedule(): Promise<Schedule | null> {
 }
 
 // "invalid" means the schedule itself doesn't fit the model; "unavailable"
-// means the browser refused to store it (private mode, full storage).
-// `onUpload` gets whether the account saved it, for the latest save only.
+// means the browser refused to store it (private mode, full storage). Either
+// way a valid schedule is still sent to the account, and `onUpload` gets
+// whether the account saved it, for the latest save only.
 export function saveSchedule(
   schedule: Schedule,
   onUpload?: (saved: boolean) => void,
 ): "saved" | "invalid" | "unavailable" {
   const parsed = scheduleSchema.safeParse(schedule);
   if (!parsed.success) return "invalid";
+  const body = JSON.stringify(parsed.data);
+  const upload = ++lastUpload;
+  const request = uploads.then(() =>
+    fetch("/api/schedule", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body,
+    }),
+  );
+  uploads = request.catch(() => undefined);
+  void request
+    .then((response) => response.ok, () => false)
+    .then((saved) => {
+      if (upload === lastUpload) onUpload?.(saved);
+    });
   try {
-    const body = JSON.stringify(parsed.data);
     localStorage.setItem(KEY, body);
-    const upload = ++lastUpload;
-    const request = uploads.then(() =>
-      fetch("/api/schedule", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body,
-      }),
-    );
-    uploads = request.catch(() => undefined);
-    void request
-      .then((response) => response.ok, () => false)
-      .then((saved) => {
-        if (upload === lastUpload) onUpload?.(saved);
-      });
     return "saved";
   } catch {
     return "unavailable";
