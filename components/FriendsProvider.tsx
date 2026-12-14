@@ -1,0 +1,249 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
+import { currentUser } from "@/lib/mock-data";
+import { mockFriendsService } from "@/lib/friends/mock-service";
+import type { User } from "@/lib/types";
+import type {
+  ConnectionStatus,
+  FriendsService,
+} from "@/lib/friends/service";
+
+interface FriendsContextValue {
+  service: FriendsService;
+  currentUserId: string;
+  statuses: Partial<Record<string, ConnectionStatus>>;
+  incomingRequests: User[];
+  ready: boolean;
+  error: string | null;
+  refreshStatus(userId: string): Promise<ConnectionStatus>;
+  setStatus(userId: string, status: ConnectionStatus): void;
+  refreshIncoming(): Promise<User[]>;
+  acceptIncoming(userId: string): Promise<void>;
+  declineIncoming(userId: string): Promise<void>;
+}
+
+interface FriendsState {
+  service: FriendsService;
+  statuses: Partial<Record<string, ConnectionStatus>>;
+  incomingRequests: User[];
+  ready: boolean;
+  error: string | null;
+}
+
+const FriendsContext = createContext<FriendsContextValue | null>(null);
+
+function stateForService(
+  state: FriendsState,
+  service: FriendsService,
+): FriendsState {
+  return state.service === service
+    ? state
+    : {
+        service,
+        statuses: {},
+        incomingRequests: [],
+        ready: true,
+        error: null,
+      };
+}
+
+function isHydratable(
+  service: FriendsService,
+): service is FriendsService & { hydrate: () => Promise<void> } {
+  return "hydrate" in service && typeof service.hydrate === "function";
+}
+
+export function FriendsProvider({
+  children,
+  service = mockFriendsService,
+  currentUserId = currentUser.id,
+}: {
+  children: ReactNode;
+  service?: FriendsService;
+  currentUserId?: string;
+}) {
+  const [state, setState] = useState<FriendsState>(() => ({
+    service,
+    statuses: {},
+    incomingRequests: [],
+    ready: false,
+    error: null,
+  }));
+
+  useEffect(() => {
+    let active = true;
+
+    void (async () => {
+      try {
+        if (isHydratable(service)) await service.hydrate();
+        if (active) {
+          setState({
+            service,
+            statuses: {},
+            incomingRequests: [],
+            ready: true,
+            error: null,
+          });
+        }
+      } catch (cause) {
+        if (active) {
+          setState({
+            service,
+            statuses: {},
+            incomingRequests: [],
+            ready: false,
+            error:
+              cause instanceof Error
+                ? cause.message
+                : "Could not load friend data.",
+          });
+        }
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [service]);
+
+  const refreshStatus = useCallback(
+    async (userId: string) => {
+      const status = await service.getStatus(userId);
+      setState((current) => {
+        const base = stateForService(current, service);
+        return base.statuses[userId] === status
+          ? base
+          : { ...base, statuses: { ...base.statuses, [userId]: status } };
+      });
+      return status;
+    },
+    [service],
+  );
+
+  const setStatus = useCallback(
+    (userId: string, status: ConnectionStatus) => {
+      setState((current) => {
+        const base = stateForService(current, service);
+        return {
+          ...base,
+          statuses: { ...base.statuses, [userId]: status },
+        };
+      });
+    },
+    [service],
+  );
+
+  const refreshIncoming = useCallback(async () => {
+    const [incomingRequests] = await Promise.all([
+      service.listIncoming(),
+      service.markSeen(),
+    ]);
+    setState((current) => {
+      const base = stateForService(current, service);
+      const statuses = { ...base.statuses };
+      for (const [userId, status] of Object.entries(statuses)) {
+        if (
+          status === "received" &&
+          !incomingRequests.some((user) => user.id === userId)
+        ) {
+          statuses[userId] = "none";
+        }
+      }
+      for (const user of incomingRequests) statuses[user.id] = "received";
+      return { ...base, incomingRequests, statuses };
+    });
+    return incomingRequests;
+  }, [service]);
+
+  const acceptIncoming = useCallback(
+    async (userId: string) => {
+      const accepted = await service.accept(userId);
+      if (!accepted) throw new Error("This friend request is no longer available.");
+      setState((current) => {
+        const base = stateForService(current, service);
+        return {
+          ...base,
+          incomingRequests: base.incomingRequests.filter(
+            (user) => user.id !== userId,
+          ),
+          statuses: { ...base.statuses, [userId]: "friends" },
+        };
+      });
+    },
+    [service],
+  );
+
+  const declineIncoming = useCallback(
+    async (userId: string) => {
+      const declined = await service.decline(userId);
+      if (!declined) throw new Error("This friend request is no longer available.");
+      setState((current) => {
+        const base = stateForService(current, service);
+        return {
+          ...base,
+          incomingRequests: base.incomingRequests.filter(
+            (user) => user.id !== userId,
+          ),
+          statuses: { ...base.statuses, [userId]: "none" },
+        };
+      });
+    },
+    [service],
+  );
+
+  const value = useMemo(() => {
+    const activeState =
+      state.service === service
+        ? state
+        : {
+            service,
+            statuses: {},
+            incomingRequests: [],
+            ready: false,
+            error: null,
+          };
+    return {
+      service,
+      currentUserId,
+      statuses: activeState.statuses,
+      incomingRequests: activeState.incomingRequests,
+      ready: activeState.ready,
+      error: activeState.error,
+      refreshStatus,
+      setStatus,
+      refreshIncoming,
+      acceptIncoming,
+      declineIncoming,
+    };
+  }, [
+    service,
+    currentUserId,
+    state,
+    refreshStatus,
+    setStatus,
+    refreshIncoming,
+    acceptIncoming,
+    declineIncoming,
+  ]);
+
+  return (
+    <FriendsContext.Provider value={value}>{children}</FriendsContext.Provider>
+  );
+}
+
+export function useFriends(): FriendsContextValue {
+  const context = useContext(FriendsContext);
+  if (!context) {
+    throw new Error("useFriends must be used inside FriendsProvider.");
+  }
+  return context;
+}

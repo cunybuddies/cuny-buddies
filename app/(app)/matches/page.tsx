@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import Avatar from "@/components/Avatar";
+import IncomingRequests from "@/components/IncomingRequests";
 import { campusName } from "@/lib/campuses";
 import {
   getCurrentUser,
@@ -11,44 +13,122 @@ import { displayName, initials } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Matches · CUNY Buddies" };
 
-export default function MatchesPage() {
+async function MatchesContent({
+  searchParams,
+}: {
+  searchParams: PageProps<"/matches">["searchParams"];
+}) {
+  const { tab } = await searchParams;
+  const showingRequests = tab === "requests";
+  const currentUser = getCurrentUser();
   const matches = getMatches();
+  const currentInterests = [...currentUser.hobbies, ...currentUser.clubs];
 
   return (
     <div className="mx-auto max-w-5xl">
-      <h1 className="text-2xl font-bold">Matches</h1>
+      <h1 className="text-2xl font-bold">
+        {showingRequests ? "Requests" : "Matches"}
+      </h1>
       <p className="mt-1 text-muted">
-        Students at {campusName(getCurrentUser().campusId)} who share your
-        classes and your breaks.
+        {showingRequests
+          ? "Review friend requests from other CUNY students."
+          : `Students at ${campusName(currentUser.campusId)} who share your classes and your breaks.`}
       </p>
 
-      <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {matches.map((user) => (
-          <Link
-            key={user.id}
-            href={`/profile/${user.id}`}
-            className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-5 transition-colors hover:border-brand"
-          >
-            <div className="flex items-center gap-4">
-              <Avatar initials={initials(user)} size="md" />
-              <div>
-                <p className="font-semibold">{displayName(user)}</p>
-                <p className="text-sm text-muted">
-                  {campusName(user.campusId)} · {user.year}
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-muted">
-                {user.majors.join(" & ")}
-              </span>
-              <span className="rounded-full bg-brand-soft px-3 py-1 text-sm font-semibold text-brand-soft-fg">
-                {matchPercentById[user.id] ?? 0}% match
-              </span>
-            </div>
-          </Link>
-        ))}
-      </div>
+      <nav
+        className="mt-6 inline-flex rounded-xl border border-border bg-surface p-1"
+        aria-label="Matches and requests"
+      >
+        <Link
+          href="/matches"
+          aria-current={!showingRequests ? "page" : undefined}
+          className={`inline-flex min-h-11 items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${
+            !showingRequests
+              ? "bg-brand text-white"
+              : "text-muted hover:text-foreground"
+          }`}
+        >
+          Matches
+        </Link>
+        <Link
+          href="/matches?tab=requests"
+          aria-current={showingRequests ? "page" : undefined}
+          className={`inline-flex min-h-11 items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${
+            showingRequests
+              ? "bg-brand text-white"
+              : "text-muted hover:text-foreground"
+          }`}
+        >
+          Requests
+        </Link>
+      </nav>
+
+      {showingRequests ? (
+        <section
+          id="requests-panel"
+          className="mt-6"
+        >
+          <IncomingRequests currentInterests={currentInterests} />
+        </section>
+      ) : (
+        <section
+          id="matches-panel"
+          className="mt-6"
+        >
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {matches.map((user) => (
+              <Link
+                key={user.id}
+                href={`/profile/${user.id}`}
+                className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-5 transition-colors hover:border-brand"
+              >
+                <div className="flex items-center gap-4">
+                  <Avatar initials={initials(user)} size="md" />
+                  <div>
+                    <p className="font-semibold">{displayName(user)}</p>
+                    <p className="text-sm text-muted">
+                      {campusName(user.campusId)} · {user.year}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-sm text-muted">
+                    {user.majors.join(" & ")}
+                  </span>
+                  <span className="rounded-full bg-brand-soft px-3 py-1 text-sm font-semibold text-brand-soft-fg">
+                    {matchPercentById[user.id] ?? 0}% match
+                  </span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
+  );
+}
+
+export default function MatchesPage({
+  searchParams,
+}: PageProps<"/matches">) {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto max-w-5xl" aria-label="Loading matches">
+          <div className="h-8 w-40 animate-pulse rounded bg-surface" />
+          <div className="mt-6 h-12 w-56 animate-pulse rounded-xl bg-surface" />
+          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {[0, 1, 2].map((item) => (
+              <div
+                key={item}
+                className="min-h-48 animate-pulse rounded-2xl border border-border bg-surface"
+              />
+            ))}
+          </div>
+        </div>
+      }
+    >
+      <MatchesContent searchParams={searchParams} />
+    </Suspense>
   );
 }
