@@ -1,7 +1,6 @@
 "use client";
 
-// Editable "my profile" form. Persists to localStorage for now; the MongoDB
-// write is a separate backend task. Nothing leaves the browser.
+// Editable "my profile" form. Loads and saves the profile on the account.
 
 import { useState } from "react";
 import Button from "@/components/Button";
@@ -18,9 +17,8 @@ import {
   type SocialLink,
   type User,
 } from "@/lib/types";
-import { saveProfileToAccount } from "@/lib/profile-client";
-
-const STORAGE_KEY = "cuny-buddies:profile";
+import { saveDraft, saveProfileToAccount } from "@/lib/profile-client";
+import { parseSocialLines } from "@/lib/social-links";
 
 // The form keeps list fields as raw strings so they are easy to type into.
 type FormState = {
@@ -51,17 +49,6 @@ function socialsToText(socials: SocialLink[]) {
   return socials.map((s) => `${s.label}, ${s.url}`).join("\n");
 }
 
-function textToSocials(text: string): SocialLink[] {
-  return text
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => {
-      const [label, ...rest] = line.split(",");
-      return { label: label.trim(), url: rest.join(",").trim() };
-    })
-    .filter((s) => s.label && s.url);
-}
 
 function userToForm(u: User): FormState {
   return {
@@ -97,7 +84,7 @@ function formToUser(f: FormState): User {
     hobbies: csvToArr(f.hobbies),
     clubs: csvToArr(f.clubs),
     lookingFor: csvToArr(f.lookingFor),
-    socials: textToSocials(f.socials),
+    socials: parseSocialLines(f.socials).links,
   };
 }
 
@@ -108,6 +95,7 @@ export default function ProfileEditor({ initial }: { initial: User }) {
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
+  const [socialErrors, setSocialErrors] = useState<string[]>([]);
 
   function set<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -116,6 +104,9 @@ export default function ProfileEditor({ initial }: { initial: User }) {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    const { errors } = parseSocialLines(form.socials);
+    setSocialErrors(errors);
+    if (errors.length > 0) return;
     const user = { ...formToUser(form), id: initial.id };
     setSaving(true);
     const error = await saveProfileToAccount(user);
@@ -123,11 +114,7 @@ export default function ProfileEditor({ initial }: { initial: User }) {
     setSaveError(error ?? "");
     if (error) return;
     setSaved(true);
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(user));
-    } catch {
-      // The account copy is what matters; the browser copy is a convenience.
-    }
+    saveDraft(user, user.id);
   }
 
   const input =
@@ -255,13 +242,28 @@ export default function ProfileEditor({ initial }: { initial: User }) {
             />
           </Field>
 
-          <Field label="Social links (one per line: Label, URL)" full>
+                    <Field label="Social links (one per line: Label, URL)" full>
             <textarea
               rows={3}
               className={input}
               value={form.socials}
               onChange={(e) => set("socials", e.target.value)}
+              aria-invalid={socialErrors.length > 0}
+              aria-describedby={
+                socialErrors.length > 0 ? "social-errors" : undefined
+              }
             />
+            {socialErrors.length > 0 && (
+              <ul
+                id="social-errors"
+                role="alert"
+                className="text-sm font-medium text-red-700"
+              >
+                {socialErrors.map((message) => (
+                  <li key={message}>{message}</li>
+                ))}
+              </ul>
+            )}
           </Field>
         </div>
 
@@ -283,7 +285,7 @@ export default function ProfileEditor({ initial }: { initial: User }) {
       <section id="schedule" className="scroll-mt-6 rounded-2xl border border-border bg-surface p-6 sm:p-8">
         <h2 className="text-xl font-bold">Schedule</h2>
         <p className="mb-5 mt-1 text-sm text-muted">Your classes and free time, week by week.</p>
-        <ScheduleSetup />
+        <ScheduleSetup owner={initial.id} />
       </section>
     </div>
   );

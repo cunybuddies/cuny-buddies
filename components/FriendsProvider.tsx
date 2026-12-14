@@ -142,8 +142,11 @@ export function FriendsProvider({
           if (active) setState((current) => ({ ...stateForService(current, service), unseenCount }));
         })
         .catch(() => {});
+    let lastFocus = 0;
     const onFocus = () => {
-      if (document.visibilityState !== "visible") return;
+      // Switching tabs or windows can fire focus more than once.
+      if (Date.now() - lastFocus < 2_000) return;
+      lastFocus = Date.now();
       void updateUnseen();
       setState((current) => {
         const base = stateForService(current, service);
@@ -154,12 +157,10 @@ export function FriendsProvider({
       if (document.visibilityState === "visible") void updateUnseen();
     }, POLL_MS);
     window.addEventListener("focus", onFocus);
-    document.addEventListener("visibilitychange", onFocus);
     return () => {
       active = false;
       window.clearInterval(timer);
       window.removeEventListener("focus", onFocus);
-      document.removeEventListener("visibilitychange", onFocus);
     };
   }, [service]);
 

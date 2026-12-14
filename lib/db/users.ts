@@ -80,17 +80,19 @@ export async function getUsers(ids: string[]): Promise<User[]> {
   return ids.flatMap((id) => byId.get(id) ?? []);
 }
 
-// Students on a campus, excluding the viewer.
+// Students on a campus, excluding the viewer: the most recently active, up
+// to `limit`, so a matches page stays fast on a large campus.
 export async function listUsersByCampus(
   campusId: CampusId,
   excludeId?: string,
+  limit = 200,
 ): Promise<User[]> {
   const filter = {
     campusId,
     onboardingCompleted: { $ne: false },
     ...(excludeId ? { _id: { $ne: excludeId } } : {}),
   };
-  return (await users().find(filter, { projection }).toArray())
+  return (await users().find(filter, { projection }).sort({ updatedAt: -1 }).limit(limit).toArray())
     .filter(hasCompleteProfile)
     .map(toUser);
 }
@@ -142,7 +144,8 @@ export async function upsertUserAccount(account: {
 }
 
 // Updates the existing WorkOS-linked record with the completed app profile.
-export async function saveUser({ id, ...profile }: User): Promise<void> {
+// False when the account record is missing.
+export async function saveUser({ id, ...profile }: User): Promise<boolean> {
   const now = new Date();
   const result = await users().updateOne(
     { _id: id },
@@ -154,7 +157,5 @@ export async function saveUser({ id, ...profile }: User): Promise<void> {
       },
     },
   );
-  if (result.matchedCount === 0) {
-    throw new Error("Cannot save a profile without its WorkOS account record.");
-  }
+  return result.matchedCount === 1;
 }

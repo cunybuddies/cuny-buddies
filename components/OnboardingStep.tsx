@@ -11,10 +11,10 @@ import {
   type CampusId,
 } from "@/lib/campuses";
 import { ACADEMIC_YEARS, isAcademicYear } from "@/lib/years";
-import { fetchAccountProfile, saveProfileToAccount } from "@/lib/profile-client";
+import { fetchAccountProfile, loadDraft, saveDraft, saveProfileToAccount } from "@/lib/profile-client";
+import { normalizeSocialUrl } from "@/lib/social-links";
 import type { Gender, SocialLink, User } from "@/lib/types";
 
-const STORAGE_KEY = "cuny-buddies:profile";
 
 export type OnboardingStage =
   | "name"
@@ -140,15 +140,29 @@ function socialsToFields(socials: SocialLink[]) {
   };
 }
 
-function fieldsToSocials(fields: Pick<FormState, "instagram" | "linkedin" | "github">) {
+type SocialFields = Pick<FormState, "instagram" | "linkedin" | "github">;
+
+function socialEntries(fields: SocialFields) {
   return [
-    { label: "Instagram", url: fields.instagram },
-    { label: "LinkedIn", url: fields.linkedin },
-    { label: "GitHub", url: fields.github },
-  ].flatMap(({ label, url }) => {
-    const trimmedUrl = url.trim();
-    return trimmedUrl ? [{ label, url: trimmedUrl }] : [];
-  });
+    { label: "Instagram", raw: fields.instagram },
+    { label: "LinkedIn", raw: fields.linkedin },
+    { label: "GitHub", raw: fields.github },
+  ].map(({ label, raw }) => ({ label, raw, url: normalizeSocialUrl(raw) }));
+}
+
+// Only safe web links are saved; anything else is caught by
+// invalidSocialLabels before the user can continue.
+function fieldsToSocials(fields: SocialFields): SocialLink[] {
+  return socialEntries(fields).flatMap(({ label, url }) =>
+    url ? [{ label, url }] : [],
+  );
+}
+
+// Fields with text in them that isn't a safe web link.
+function invalidSocialLabels(fields: SocialFields): string[] {
+  return socialEntries(fields)
+    .filter(({ raw, url }) => raw.trim() && !url)
+    .map(({ label }) => label);
 }
 
 function emptyForm(): FormState {
@@ -259,6 +273,7 @@ export default function OnboardingStep({
   const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [ownerId, setOwnerId] = useState<string | null>(null);
   const [otherOpen, setOtherOpen] = useState(false);
   const [otherAnswer, setOtherAnswer] = useState("");
   const stageIndex = stages.findIndex((item) => item.id === stage);
@@ -268,35 +283,15 @@ export default function OnboardingStep({
       ? choiceSteps[stage]
       : null;
 
+  // The account's saved profile comes first. Otherwise this browser's draft,
+  // but only if the signed-in student wrote it; otherwise the sign-up names.
   useEffect(() => {
-    let local = false;
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved) as User;
-        if (
-          parsed &&
-          typeof parsed.firstName === "string" &&
-          typeof parsed.lastName === "string" &&
-          Array.isArray(parsed.majors) &&
-          Array.isArray(parsed.socials)
-        ) {
-          // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time hydration from localStorage
-          setForm(userToForm(parsed));
-          local = true;
-        }
-      }
-    } catch {
-      setError("We couldn’t load your saved profile. Please refresh and try again.");
-    }
-    if (local) return;
-
-    // Nothing in this browser: start from the account's saved profile, or
-    // at least the name the student signed up with.
     let active = true;
     void fetchAccountProfile().then((data) => {
       if (!active || !data) return;
-      if (data.profile) setForm(userToForm(data.profile));
+      setOwnerId(data.userId);
+      const draft = data.profile ?? loadDraft(data.userId);
+      if (draft) setForm(userToForm(draft));
       else if (data.account) {
         const { firstName, lastName } = data.account;
         setForm((current) => ({
@@ -314,12 +309,8 @@ export default function OnboardingStep({
   function update<K extends keyof FormState>(key: K, value: FormState[K]) {
     const updated = { ...form, [key]: value };
     setForm(updated);
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(formToUser(updated)));
-      setError("");
-    } catch {
-      setError("We couldn’t save your changes in this browser. Check storage settings and try again.");
-    }
+    setError("");
+    saveDraft(formToUser(updated), ownerId);
   }
 
   function toggleChoice(key: "lookingFor" | "hobbies" | "clubs", option: string) {
@@ -385,13 +376,18 @@ export default function OnboardingStep({
       return;
     }
 
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(user));
-      setError("");
-    } catch {
-      setError("We couldn’t save your profile in this browser. Check storage settings and try again.");
-      return;
+    if (stage === "socials") {
+      const invalid = invalidSocialLabels(form);
+      if (invalid.length > 0) {
+        setError(
+          `Check your ${invalid.join(" and ")} link: use a web address like https://instagram.com/yourname, or leave it blank.`,
+        );
+        return;
+      }
     }
+
+    setError("");
+    saveDraft(user, ownerId);
 
     // The socials step is the last profile step: save the profile to the
     // account so other students can match with it.

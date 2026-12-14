@@ -9,6 +9,7 @@ import {
   getFriendStatus,
   listFriends,
   listIncomingRequests,
+  listStatuses,
   markRequestsSeen,
   sendFriendRequest,
 } from "@/lib/db/friends";
@@ -18,7 +19,8 @@ const json = (body: unknown, status = 200) =>
 
 const userIdSchema = z.string().min(1).max(200);
 
-// GET ?user=<id> → { status }; ?list=incoming|friends → { users }; ?unseen → { count }
+// GET ?user=<id> → { status }; ?list=incoming|friends → { users };
+// ?list=statuses → { statuses }; ?unseen → { count }
 export async function GET(request: Request) {
   await connection();
   const me = await currentUserId();
@@ -33,6 +35,7 @@ export async function GET(request: Request) {
   }
   if (list === "incoming") return json({ users: await listIncomingRequests(me) });
   if (list === "friends") return json({ users: await listFriends(me) });
+  if (list === "statuses") return json({ statuses: await listStatuses(me) });
   if (params.has("unseen")) return json({ count: await countUnseenRequests(me) });
   return json({ error: "Ask for ?user, ?list, or ?unseen." }, 400);
 }

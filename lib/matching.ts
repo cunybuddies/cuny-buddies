@@ -10,7 +10,8 @@ import {
   initialWeek,
   weekDates,
 } from "@/lib/schedule/free-time";
-import { MIN_FREE_MINUTES, emptySchedule, type Block, type Schedule } from "@/lib/schedule/model";
+import { MIN_FREE_MINUTES, emptySchedule, type Block, type Course, type Schedule } from "@/lib/schedule/model";
+import { sharedHobbies } from "@/lib/hobbies";
 import type { FreeSlot, MatchDetail, SharedClass, User } from "@/lib/types";
 
 export interface Interval {
@@ -53,35 +54,32 @@ export function overlap(a: Interval[], b: Interval[]): Interval[] {
   return merge(out);
 }
 
-const normalize = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
+const codeOf = (c: Course) => c.code?.replace(/\s+/g, "").toUpperCase();
+const meetingsOf = (c: Course) =>
+  c.meetings
+    .map((m) => `${[...m.days].sort().join("")} ${m.start}-${m.end}`)
+    .sort()
+    .join("|");
 
-// Hobbies both list, in the other student's spelling.
-export function commonHobbies(mine: string[], theirs: string[]): string[] {
-  const own = new Set(mine.map(normalize).filter(Boolean));
-  const seen = new Set<string>();
-  return theirs.filter((h) => {
-    const key = normalize(h);
-    if (!key || !own.has(key) || seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+// The same class, not just the same course: the class number when both have
+// it, else the section, else identical meeting times.
+export function sameClass(a: Course, b: Course): boolean {
+  if (!codeOf(a) || codeOf(a) !== codeOf(b)) return false;
+  if (a.classNumber && b.classNumber) return a.classNumber === b.classNumber;
+  if (a.section && b.section) return a.section === b.section;
+  return meetingsOf(a) === meetingsOf(b);
 }
 
-// Courses (by code) both students take during the given week.
+// Classes both students take during the given week.
 export function sharedClasses(a: Schedule, b: Schedule, dates: string[]): SharedClass[] {
   const first = dates[0];
   const last = dates.at(-1)!;
-  const activeCodes = (s: Schedule) =>
-    new Set(
-      s.courses
-        .filter((c) => c.code && c.startDate <= last && c.endDate >= first)
-        .map((c) => c.code!.replace(/\s+/g, "").toUpperCase()),
-    );
-  const theirs = activeCodes(b);
+  const active = (c: Course) => c.startDate <= last && c.endDate >= first;
+  const theirs = b.courses.filter(active);
   const seen = new Set<string>();
   return a.courses.flatMap((c) => {
-    const key = c.code?.replace(/\s+/g, "").toUpperCase();
-    if (!key || !theirs.has(key) || seen.has(key) || c.startDate > last || c.endDate < first) return [];
+    const key = codeOf(c);
+    if (!key || !active(c) || seen.has(key) || !theirs.some((t) => sameClass(c, t))) return [];
     seen.add(key);
     const meets = c.meetings
       .map((m) => `${m.days.join(" & ")} ${formatTime(m.start)}–${formatTime(m.end)}`)
@@ -114,7 +112,7 @@ export function matchStudent(me: Student, other: Student, today: string): Match 
   const sharedFreeBlocks = perDay.flatMap(({ day, blocks }) => blocks.map((b) => ({ day, ...b })));
   const sharedFreeMinutes = sharedFreeBlocks.reduce((sum, b) => sum + b.end - b.start, 0);
   const classes = both ? sharedClasses(me.schedule!, other.schedule!, dates) : [];
-  const hobbies = commonHobbies(me.user.hobbies, other.user.hobbies);
+  const hobbies = sharedHobbies(me.user.hobbies, other.user.hobbies);
 
   // Weekdays always show; a weekend day only when both are free on it.
   const freeSlots: FreeSlot[] = perDay

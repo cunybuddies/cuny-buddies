@@ -24,6 +24,19 @@ function friendships() {
 // Same id whichever side asks, so a pair has at most one document.
 export const pairId = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
+// What another student may see in the browser: the last name cut to its
+// initial when they chose that, gender only when they show it, and no age.
+// (Pages render profiles on the server; this API sends JSON to the browser.)
+export function publicView(user: User): User {
+  const { gender, ...rest } = user;
+  return {
+    ...rest,
+    lastName: user.showLastInitialOnly ? user.lastName.charAt(0) : user.lastName,
+    age: 0,
+    ...(user.showGender ? { gender } : {}),
+  } as User;
+}
+
 function statusOf(doc: FriendshipDoc | null, me: string): ConnectionStatus {
   if (!doc) return "none";
   if (doc.status === "accepted") return "friends";
@@ -37,7 +50,11 @@ export async function getFriendStatus(me: string, other: string): Promise<Connec
 // Sends a request, or accepts theirs if they already asked. Null when the
 // other student doesn't exist or hasn't finished their profile.
 export async function sendFriendRequest(me: string, other: string): Promise<"sent" | "friends" | null> {
-  if (me === other || !(await getUser(other))) return null;
+  // Both need a finished profile, or the recipient would count a request
+  // they can't see or answer.
+  if (me === other) return null;
+  const [sender, recipient] = await Promise.all([getUser(me), getUser(other)]);
+  if (!sender || !recipient) return null;
   const _id = pairId(me, other);
   const now = new Date();
 
@@ -84,7 +101,7 @@ export async function cancelFriendRequest(me: string, other: string): Promise<bo
 // Students who sent me a request, newest first.
 export async function listIncomingRequests(me: string): Promise<User[]> {
   const docs = await friendships().find({ to: me, status: "pending" }).sort({ createdAt: -1 }).toArray();
-  return getUsers(docs.map((d) => d.from));
+  return (await getUsers(docs.map((d) => d.from))).map(publicView);
 }
 
 // My friends, most recently connected first.
@@ -93,11 +110,20 @@ export async function listFriends(me: string): Promise<User[]> {
     .find({ status: "accepted", $or: [{ from: me }, { to: me }] })
     .sort({ updatedAt: -1 })
     .toArray();
-  return getUsers(docs.map((d) => (d.from === me ? d.to : d.from)));
+  return (await getUsers(docs.map((d) => (d.from === me ? d.to : d.from)))).map(publicView);
 }
 
+// Every student I have a request or friendship with, by status, for one
+// batched lookup instead of one request per card. Anyone missing is "none".
+export async function listStatuses(me: string): Promise<Record<string, ConnectionStatus>> {
+  const docs = await friendships().find({ $or: [{ from: me }, { to: me }] }).toArray();
+  return Object.fromEntries(docs.map((d) => [d.from === me ? d.to : d.from, statusOf(d, me)]));
+}
+
+// Counts only requests the recipient can see (from finished profiles).
 export async function countUnseenRequests(me: string): Promise<number> {
-  return friendships().countDocuments({ to: me, status: "pending", seen: false });
+  const docs = await friendships().find({ to: me, status: "pending", seen: false }, { projection: { from: 1 } }).toArray();
+  return (await getUsers(docs.map((d) => d.from))).length;
 }
 
 export async function markRequestsSeen(me: string): Promise<number> {

@@ -26,9 +26,20 @@ const post = async <T>(action: string, userId?: string) =>
     })
   ).result;
 
+// Cards ask for their status at the same moment; they share one request.
+let pendingStatuses: Promise<Record<string, ConnectionStatus>> | null = null;
+function allStatuses() {
+  pendingStatuses ??= get<{ statuses: Record<string, ConnectionStatus> }>("list=statuses")
+    .then((body) => body.statuses)
+    .finally(() => {
+      pendingStatuses = null;
+    });
+  return pendingStatuses;
+}
+
 export const apiFriendsService: FriendsService = {
   async getStatus(userId) {
-    return (await get<{ status: ConnectionStatus }>(`user=${encodeURIComponent(userId)}`)).status;
+    return (await allStatuses())[userId] ?? "none";
   },
   send: (userId) => post<"sent" | "friends">("send", userId),
   accept: (userId) => post<boolean>("accept", userId),

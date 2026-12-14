@@ -119,6 +119,42 @@ describe("/api/friends", () => {
     expect((await act("send", "new")).status).toBe(404);
     expect((await act("send", "nobody")).status).toBe(404);
     expect((await act("send", "ana")).status).toBe(404); // yourself
+
+    // A sender without a finished profile can't raise anyone's badge.
+    as("new");
+    expect((await act("send", "ben")).status).toBe(404);
+    as("ben");
+    expect(await get("unseen")).toEqual({ count: 0 });
+  });
+
+  it("counts unseen requests only from students the recipient can see", async () => {
+    // A request left over from a student who later lost their profile.
+    await getDb().collection<{ _id: string; from: string; to: string; status: string; seen: boolean; createdAt: Date; updatedAt: Date }>(COLLECTIONS.friendships).insertOne({
+      _id: pairId("new", "ben"), from: "new", to: "ben", status: "pending", seen: false, createdAt: new Date(), updatedAt: new Date(),
+    });
+    as("ben");
+    expect(await get("unseen")).toEqual({ count: 0 });
+    expect((await get("list=incoming")).users).toEqual([]);
+  });
+
+  it("sends only what the other student chose to show", async () => {
+    await result("send", "ben");
+    as("ben");
+    const [ana] = (await get("list=incoming")).users;
+    expect(ana).toMatchObject({ firstName: "Ana", lastName: "S", age: 0 }); // initial only
+    expect(ana).not.toHaveProperty("gender"); // hidden
+    expect(ana).not.toHaveProperty("email");
+
+    await getDb().collection<{ _id: string }>(COLLECTIONS.users).updateOne({ _id: "ana" }, { $set: { showLastInitialOnly: false, showGender: true } });
+    expect((await get("list=incoming")).users[0]).toMatchObject({ lastName: "Student", gender: "female" });
+  });
+
+  it("returns every status in one call", async () => {
+    await result("send", "ben");
+    as("cy");
+    await result("send", "ana");
+    as("ana");
+    expect(await get("list=statuses")).toEqual({ statuses: { ben: "sent", cy: "received" } });
   });
 
   it("rejects signed-out and malformed requests", async () => {

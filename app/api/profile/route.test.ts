@@ -56,7 +56,7 @@ describe("/api/profile", () => {
   it("prefills from the login account before onboarding", async () => {
     const res = await GET();
     expect(res.headers.get("Cache-Control")).toBe("no-store");
-    expect(await res.json()).toEqual({ profile: null, account: { firstName: "Ron", lastName: "" } });
+    expect(await res.json()).toEqual({ userId: "workos_user_1", profile: null, account: { firstName: "Ron", lastName: "" } });
   });
 
   it("saves a valid profile, which then shows up for classmates on the campus", async () => {
@@ -106,5 +106,10 @@ describe("getSchedules", () => {
     expect([...found.keys()]).toEqual(["workos_user_1"]);
     expect(found.get("workos_user_1")).toEqual(emptySchedule("manual"));
     expect((await getSchedules([])).size).toBe(0);
+  });
+
+  it("leaves out the PDF text and other fields matching doesn't use", async () => {
+    await saveSchedule("workos_user_1", { ...emptySchedule("schedule-builder"), text: "x".repeat(1000), printedBy: "Ron" });
+    expect((await getSchedules(["workos_user_1"])).get("workos_user_1")).toEqual(emptySchedule("schedule-builder"));
   });
 });

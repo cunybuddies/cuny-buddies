@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  commonHobbies,
   matchStudent,
   matchStudents,
   overlap,
@@ -66,12 +65,6 @@ describe("overlap", () => {
   });
 });
 
-describe("commonHobbies", () => {
-  it("ignores case and spacing, keeps the other student's spelling, lists each once", () => {
-    expect(commonHobbies(["chess ", "Running"], [" Chess", "chess", "Music", ""])).toEqual([" Chess"]);
-  });
-});
-
 describe("sharedClasses", () => {
   it("matches by course code during the week, ignoring spacing and case", () => {
     const a = schedule([course("CSC 30400", [{ days: ["Mon", "Wed"], start: 750, end: 825 }], "Theory")]);
@@ -79,6 +72,20 @@ describe("sharedClasses", () => {
     expect(sharedClasses(a, b, ["2026-12-13", "2026-12-19"])).toEqual([
       { name: "CSC 30400 · Theory", meets: "Mon & Wed 12:30 PM–1:45 PM" },
     ]);
+  });
+
+  it("doesn't count different sections of the same course", () => {
+    const mw = [{ days: ["Mon", "Wed"] as const, start: 570, end: 645 }].map((m) => ({ ...m, days: [...m.days] }));
+    const tth = [{ days: ["Tue", "Thu"] as const, start: 1020, end: 1095 }].map((m) => ({ ...m, days: [...m.days] }));
+    const week = ["2026-12-13", "2026-12-19"];
+    // Different meeting times, no section info.
+    expect(sharedClasses(schedule([course("CSC 30400", mw)]), schedule([course("CSC 30400", tth)]), week)).toEqual([]);
+    // Same times but different class numbers, or different sections.
+    const withIds = (classNumber: string, section: string) => ({ ...course("CSC 30400", mw), classNumber, section });
+    expect(sharedClasses(schedule([withIds("18506", "R")]), schedule([withIds("18507", "R")]), week)).toEqual([]);
+    expect(sharedClasses(schedule([{ ...course("CSC 30400", mw), section: "R" }]), schedule([{ ...course("CSC 30400", mw), section: "T" }]), week)).toEqual([]);
+    // Same class number counts even if a meeting was parsed differently.
+    expect(sharedClasses(schedule([withIds("18506", "R")]), schedule([{ ...withIds("18506", "R"), meetings: tth }]), week)).toHaveLength(1);
   });
 
   it("skips a course that isn't running that week", () => {
