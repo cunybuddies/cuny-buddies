@@ -47,6 +47,13 @@ export async function fetchSchedule(): Promise<Schedule | null> {
   }
 }
 
+// The account's schedule when there is one, so a stale copy in this browser
+// (edited since on another device) doesn't win. Falls back to this browser's
+// copy when signed out or offline.
+export async function loadPreferredSchedule(): Promise<Schedule | null> {
+  return (await fetchSchedule()) ?? loadSchedule();
+}
+
 // "invalid" means the schedule itself doesn't fit the model; "unavailable"
 // means the browser refused to store it (private mode, full storage).
 // `onUpload` gets whether the account saved it, for the latest save only.

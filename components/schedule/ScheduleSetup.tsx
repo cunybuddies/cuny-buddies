@@ -27,7 +27,7 @@ import {
 } from "@/lib/schedule/model";
 import { parseScheduleBuilder } from "@/lib/schedule/parse";
 import { ScheduleFileError, readPdfLines } from "@/lib/schedule/pdf";
-import { fetchSchedule, loadSchedule, saveSchedule } from "@/lib/schedule/storage";
+import { loadPreferredSchedule, loadSchedule, saveSchedule } from "@/lib/schedule/storage";
 
 const SCHEDULE_BUILDER = "https://sb.cunyfirst.cuny.edu/criteria";
 const TIMES = Array.from({ length: (DAY_END - DAY_START) / 15 + 1 }, (_, i) => DAY_START + i * 15);
@@ -52,13 +52,13 @@ export default function ScheduleSetup({ onFinish }: { onFinish?: () => void }) {
   const [accountSaved, setAccountSaved] = useState<boolean | null>(null); // null while uploading
 
   // Browser-only state (storage, user agent) loads after mount to match SSR.
-  // The schedule is this browser's copy, else the account's.
+  // The schedule is the account's, else this browser's copy.
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time hydration from the browser
     setDevice(detectDevice(navigator).type);
     let active = true;
     void (async () => {
-      const stored = loadSchedule() ?? (await fetchSchedule());
+      const stored = await loadPreferredSchedule();
       if (!active) return;
       setWeek(stored ? initialWeek(stored, localToday()) : localToday());
       if (stored) {
