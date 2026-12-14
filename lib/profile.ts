@@ -30,7 +30,7 @@ export const profileSchema = z.object({
   firstName: text(50),
   lastName: text(50),
   showLastInitialOnly: z.boolean(),
-  age: z.number().int().min(13).max(100),
+  age: z.union([z.literal(0), z.number().int().min(13).max(100)]), // 0: not given
   gender: z.enum(["male", "female"]),
   showGender: z.boolean(),
   campusId: z.enum(CAMPUS_IDS),

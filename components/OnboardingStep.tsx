@@ -258,6 +258,7 @@ export default function OnboardingStep({
   const router = useRouter();
   const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
   const [otherOpen, setOtherOpen] = useState(false);
   const [otherAnswer, setOtherAnswer] = useState("");
   const stageIndex = stages.findIndex((item) => item.id === stage);
@@ -362,12 +363,25 @@ export default function OnboardingStep({
       setError("This onboarding page could not be found.");
       return;
     }
+    if (stage === "name" && (!form.firstName.trim() || !form.lastName.trim())) {
+      setError("Enter your first and last name to continue.");
+      return;
+    }
+    const age = Number(form.age);
+    if (stage === "about" && form.age.trim() && !(Number.isInteger(age) && age >= 13 && age <= 100)) {
+      setError("Enter an age from 13 to 100, or leave it blank.");
+      return;
+    }
     if (stage === "campus" && !isCampusId(form.campusId)) {
       setError("Select your primary campus to continue.");
       return;
     }
     if (stage === "campus" && !isAcademicYear(form.year)) {
       setError("Select your year to continue.");
+      return;
+    }
+    if (stage === "campus" && csvToArray(form.majors).length === 0) {
+      setError("Add at least one major to continue.");
       return;
     }
 
@@ -382,7 +396,9 @@ export default function OnboardingStep({
     // The socials step is the last profile step: save the profile to the
     // account so other students can match with it.
     if (stage === "socials") {
+      setSaving(true);
       const result = await saveProfileToAccount(user);
+      setSaving(false);
       if (result) {
         setError(result);
         return;
@@ -723,8 +739,10 @@ export default function OnboardingStep({
                 ) : (
                   <span />
                 )}
-                <Button href={stageHref(stages[stageIndex + 1].id)}>
-                  Continue
+                {/* Submits the form so each step's checks run and the socials
+                    step saves the profile before moving on. */}
+                <Button type="submit" disabled={saving}>
+                  {saving ? "Saving…" : "Continue"}
                 </Button>
               </div>
             </form>

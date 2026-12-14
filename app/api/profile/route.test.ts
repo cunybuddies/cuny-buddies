@@ -88,6 +88,11 @@ describe("/api/profile", () => {
     expect(await getAccount("workos_user_1")).toMatchObject({ onboardingCompleted: false });
   });
 
+  it("accepts a blank age, stored as 0", async () => {
+    expect((await post({ ...profile, age: 0 })).status).toBe(200);
+    expect((await (await GET()).json()).profile).toMatchObject({ age: 0 });
+  });
+
   it("refuses when the login account record is missing", async () => {
     auth.userId = "workos_user_without_record";
     expect((await post(profile)).status).toBe(409);
