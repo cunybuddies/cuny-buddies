@@ -156,8 +156,10 @@ export function burndown(issues: Issue[], since: string, until: string, timeZone
   const openAt = (t: number, list: Issue[]) =>
     list.filter((i) => Date.parse(i.created_at) <= t && !(i.closed_at && Date.parse(i.closed_at) <= t)).length;
 
-  const planned = issues.filter(isPlanned);
-  const added = issues.filter((i) => !isPlanned(i));
+  // Issues already closed before the sprint aren't part of it.
+  const open = issues.filter((i) => !(i.closed_at && Date.parse(i.closed_at) < start));
+  const planned = open.filter(isPlanned);
+  const added = open.filter((i) => !isPlanned(i));
   const dates: string[] = [];
   for (let d = since; d <= until; d = new Date(Date.parse(`${d}T00:00:00Z`) + 864e5).toISOString().slice(0, 10)) {
     dates.push(d);
@@ -167,7 +169,7 @@ export function burndown(issues: Issue[], since: string, until: string, timeZone
   return {
     planned: planned.length,
     added: added.length,
-    closed: issues.filter((i) => inSprint(i.closed_at)).length,
+    closed: open.filter((i) => inSprint(i.closed_at)).length,
     plannedClosed: planned.filter((i) => inSprint(i.closed_at)).length,
     days: [
       { date: "start", planned: planned.length, added: 0, ideal: planned.length },

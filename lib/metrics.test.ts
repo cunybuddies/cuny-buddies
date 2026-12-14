@@ -131,6 +131,22 @@ describe("burndown", () => {
   });
 });
 
+describe("burndown scope", () => {
+  it("leaves out milestone issues closed before the sprint", () => {
+    const b = burndown(
+      [
+        { created_at: "2026-11-01T14:00:00Z", closed_at: "2026-11-05T14:00:00Z" }, // last sprint
+        { created_at: "2026-11-01T14:00:00Z", closed_at: null },
+      ],
+      "2026-11-10",
+      "2026-11-11",
+    );
+    expect(b).toMatchObject({ planned: 1, added: 0, closed: 0 });
+    expect(b.days[0]).toEqual({ date: "start", planned: 1, added: 0, ideal: 1 });
+    expect(b.days[1].planned).toBe(1);
+  });
+});
+
 describe("usesDatabase", () => {
   it("spots test files that start an in-memory MongoDB", () => {
     expect(usesDatabase('import { MongoMemoryServer } from "mongodb-memory-server";')).toBe(true);

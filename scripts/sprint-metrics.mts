@@ -114,6 +114,8 @@ const merged = (list: Pull[]) => list.filter((p) => p.merged_at).length;
 const carriedOver = allPulls.filter((p) => !inRange(p.created_at) && inRange(p.merged_at) && !isBot(p.user));
 const openedHere = new Set(pulls.map((p) => p.number));
 const onNewPulls = reviews.filter((r) => openedHere.has(r.pr)).length;
+const activeHere = new Set([...openedHere, ...carriedOver.map((p) => p.number)]);
+const onActivePulls = reviews.filter((r) => activeHere.has(r.pr)).length;
 const ratio = (n: number, d: number) => (d ? (n / d).toFixed(2) : "n/a");
 const people = [...new Set([...pulls, ...reviews].map((x) => x.user.login))].sort();
 out.push(
@@ -122,7 +124,7 @@ out.push(
   `- Older PRs merged in range: ${carriedOver.length}${carriedOver.length ? ` (${carriedOver.map((p) => `[#${p.number}](${p.html_url})`).join(", ")})` : ""}`,
   `- Formal reviews submitted: **${reviews.length}** (approve, comment, or request changes, on any PR)`,
   `- Reviews per PR opened in range: **${ratio(onNewPulls, pulls.length)}** (${onNewPulls} reviews on those ${pulls.length} PRs)`,
-  `- Reviews per PR active in range: **${ratio(reviews.length, pulls.length + carriedOver.length)}** (all ${reviews.length} reviews ÷ ${pulls.length} opened + ${carriedOver.length} older merged)`,
+  `- Reviews per PR active in range: **${ratio(onActivePulls, activeHere.size)}** (${onActivePulls} reviews on ${pulls.length} PRs opened + ${carriedOver.length} older PRs merged in range)`,
   "",
   ...table(
     ["Person", "PRs opened", "PRs merged", "Reviews given"],
