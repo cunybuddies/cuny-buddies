@@ -114,7 +114,7 @@ export default function FriendButton({
   ) : status === "none" ? (
     <Button
       type="button"
-      className="min-h-11"
+      className="min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
       disabled={busy}
       onClick={send}
     >
@@ -132,7 +132,7 @@ export default function FriendButton({
   ) : status === "received" ? (
     <Button
       type="button"
-      className="min-h-11"
+      className="min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
       disabled={busy}
       onClick={accept}
     >

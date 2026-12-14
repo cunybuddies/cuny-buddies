@@ -61,7 +61,7 @@ export default function Sidebar() {
               active
                 ? "bg-surface text-foreground shadow-sm"
                 : "text-muted hover:bg-surface hover:text-foreground"
-            }`}
+            } focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand`}
           >
             <svg
               viewBox="0 0 24 24"

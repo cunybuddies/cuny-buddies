@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import Avatar from "@/components/Avatar";
 import FriendsDevPanel from "@/components/FriendsDevPanel";
 import IncomingRequests from "@/components/IncomingRequests";
+import MatchFriendStatus from "@/components/MatchFriendStatus";
 import UnseenRequestsBadge from "@/components/UnseenRequestsBadge";
 import { campusName } from "@/lib/campuses";
 import {
@@ -44,7 +45,7 @@ async function MatchesContent({
         <Link
           href="/matches"
           aria-current={!showingRequests ? "page" : undefined}
-          className={`inline-flex min-h-11 items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${
+          className={`inline-flex min-h-11 items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
             !showingRequests
               ? "bg-brand text-white"
               : "text-muted hover:text-foreground"
@@ -55,7 +56,7 @@ async function MatchesContent({
         <Link
           href="/matches?tab=requests"
           aria-current={showingRequests ? "page" : undefined}
-          className={`inline-flex min-h-11 items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${
+          className={`inline-flex min-h-11 items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${
             showingRequests
               ? "bg-brand text-white"
               : "text-muted hover:text-foreground"
@@ -86,7 +87,7 @@ async function MatchesContent({
               <Link
                 key={user.id}
                 href={`/profile/${user.id}`}
-                className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-5 transition-colors hover:border-brand"
+                className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-5 transition-colors hover:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
               >
                 <div className="flex items-center gap-4">
                   <Avatar initials={initials(user)} size="md" />
@@ -97,13 +98,16 @@ async function MatchesContent({
                     </p>
                   </div>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-muted">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <span className="min-w-0 break-words text-sm text-muted">
                     {user.majors.join(" & ")}
                   </span>
-                  <span className="rounded-full bg-brand-soft px-3 py-1 text-sm font-semibold text-brand-soft-fg">
-                    {matchPercentById[user.id] ?? 0}% match
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                    <MatchFriendStatus userId={user.id} />
+                    <span className="rounded-full bg-brand-soft px-3 py-1 text-sm font-semibold text-brand-soft-fg">
+                      {matchPercentById[user.id] ?? 0}% match
+                    </span>
+                  </div>
                 </div>
               </Link>
             ))}

@@ -147,7 +147,7 @@ export default function IncomingRequests({
         <Button
           type="button"
           variant="outline"
-          className="mt-4 min-h-11"
+          className="mt-4 min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
           onClick={() => void retryLoading()}
         >
           Try again
@@ -197,7 +197,7 @@ export default function IncomingRequests({
                     <h2 className="truncate font-semibold">
                       <Link
                         href={`/profile/${user.id}`}
-                        className="hover:text-brand"
+                        className="rounded-sm hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
                       >
                         {name}
                       </Link>
@@ -222,7 +222,7 @@ export default function IncomingRequests({
                 <div className="mt-auto flex flex-col gap-2 sm:flex-row">
                   <Button
                     type="button"
-                    className="min-h-11 w-full sm:flex-1"
+                    className="min-h-11 w-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:flex-1"
                     disabled={busyUserId !== null}
                     onClick={() => void accept(user.id, name)}
                   >
@@ -231,7 +231,7 @@ export default function IncomingRequests({
                   <Button
                     type="button"
                     variant="outline"
-                    className="min-h-11 w-full sm:flex-1"
+                    className="min-h-11 w-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:flex-1"
                     disabled={busyUserId !== null}
                     onClick={() => void decline(user.id)}
                   >

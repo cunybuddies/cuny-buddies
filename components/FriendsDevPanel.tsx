@@ -62,14 +62,14 @@ export default function FriendsDevPanel() {
 
   return (
     <details className="mt-6 rounded-xl border border-dashed border-border bg-surface p-4">
-      <summary className="cursor-pointer text-sm font-semibold">
+      <summary className="cursor-pointer rounded-sm text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
         Development tools
       </summary>
       <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
         <label className="flex flex-1 flex-col gap-1 text-sm">
           Incoming request from
           <select
-            className="min-h-11 rounded-lg border border-border bg-bg px-3"
+            className="min-h-11 rounded-lg border border-border bg-bg px-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
             value={selectedId}
             onChange={(event) => setSelectedUserId(event.target.value)}
             disabled={busy || tools.users.length === 0}
@@ -88,7 +88,7 @@ export default function FriendsDevPanel() {
         <div className="flex flex-col gap-2 sm:flex-row">
           <Button
             type="button"
-            className="min-h-11"
+            className="min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
             disabled={busy || !selectedUser}
             onClick={() => void simulateRequest()}
           >
@@ -97,7 +97,7 @@ export default function FriendsDevPanel() {
           <Button
             type="button"
             variant="outline"
-            className="min-h-11"
+            className="min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
             disabled={busy}
             onClick={() => void resetState()}
           >

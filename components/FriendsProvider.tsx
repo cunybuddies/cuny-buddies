@@ -23,12 +23,14 @@ interface FriendsContextValue {
   currentUserId: string;
   statuses: Partial<Record<string, ConnectionStatus>>;
   incomingRequests: User[];
+  friends: User[];
   unseenCount: number;
   ready: boolean;
   error: string | null;
   refreshStatus(userId: string): Promise<ConnectionStatus>;
   setStatus(userId: string, status: ConnectionStatus): void;
   refreshIncoming(): Promise<User[]>;
+  refreshFriends(): Promise<User[]>;
   acceptIncoming(userId: string): Promise<void>;
   declineIncoming(userId: string): Promise<void>;
   developmentTools: FriendsDevelopmentTools | null;
@@ -44,6 +46,7 @@ interface FriendsState {
   service: FriendsService;
   statuses: Partial<Record<string, ConnectionStatus>>;
   incomingRequests: User[];
+  friends: User[];
   unseenCount: number;
   ready: boolean;
   error: string | null;
@@ -61,6 +64,7 @@ function stateForService(
         service,
         statuses: {},
         incomingRequests: [],
+        friends: [],
         unseenCount: 0,
         ready: true,
         error: null,
@@ -97,6 +101,7 @@ export function FriendsProvider({
     service,
     statuses: {},
     incomingRequests: [],
+    friends: [],
     unseenCount: 0,
     ready: false,
     error: null,
@@ -114,6 +119,7 @@ export function FriendsProvider({
             service,
             statuses: {},
             incomingRequests: [],
+            friends: [],
             unseenCount,
             ready: true,
             error: null,
@@ -125,6 +131,7 @@ export function FriendsProvider({
             service,
             statuses: {},
             incomingRequests: [],
+            friends: [],
             unseenCount: 0,
             ready: false,
             error:
@@ -190,6 +197,22 @@ export function FriendsProvider({
     return incomingRequests;
   }, [service]);
 
+  const refreshFriends = useCallback(async () => {
+    const friends = await service.listFriends();
+    setState((current) => {
+      const base = stateForService(current, service);
+      const statuses = { ...base.statuses };
+      for (const [userId, status] of Object.entries(statuses)) {
+        if (status === "friends" && !friends.some((user) => user.id === userId)) {
+          statuses[userId] = "none";
+        }
+      }
+      for (const user of friends) statuses[user.id] = "friends";
+      return { ...base, friends, statuses };
+    });
+    return friends;
+  }, [service]);
+
   const acceptIncoming = useCallback(
     async (userId: string) => {
       const accepted = await service.accept(userId);
@@ -201,6 +224,12 @@ export function FriendsProvider({
           incomingRequests: base.incomingRequests.filter(
             (user) => user.id !== userId,
           ),
+          friends: base.friends.some((user) => user.id === userId)
+            ? base.friends
+            : [
+                ...base.friends,
+                ...base.incomingRequests.filter((user) => user.id === userId),
+              ],
           statuses: { ...base.statuses, [userId]: "friends" },
         };
       });
@@ -268,6 +297,7 @@ export function FriendsProvider({
         mockUsers.map((user) => [user.id, "none" as const]),
       ),
       incomingRequests,
+      friends: [],
       unseenCount,
       ready: true,
       error: null,
@@ -296,6 +326,7 @@ export function FriendsProvider({
             service,
             statuses: {},
             incomingRequests: [],
+            friends: [],
             unseenCount: 0,
             ready: false,
             error: null,
@@ -305,12 +336,14 @@ export function FriendsProvider({
       currentUserId,
       statuses: activeState.statuses,
       incomingRequests: activeState.incomingRequests,
+      friends: activeState.friends,
       unseenCount: activeState.unseenCount,
       ready: activeState.ready,
       error: activeState.error,
       refreshStatus,
       setStatus,
       refreshIncoming,
+      refreshFriends,
       acceptIncoming,
       declineIncoming,
       developmentTools,
@@ -322,6 +355,7 @@ export function FriendsProvider({
     refreshStatus,
     setStatus,
     refreshIncoming,
+    refreshFriends,
     acceptIncoming,
     declineIncoming,
     developmentTools,
