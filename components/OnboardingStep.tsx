@@ -12,6 +12,7 @@ import {
 } from "@/lib/campuses";
 import { ACADEMIC_YEARS, isAcademicYear } from "@/lib/years";
 import { currentUser } from "@/lib/mock-data";
+import { normalizeSocialUrl } from "@/lib/social-links";
 import type { Gender, SocialLink, User } from "@/lib/types";
 
 const STORAGE_KEY = "cuny-buddies:profile";
@@ -140,15 +141,29 @@ function socialsToFields(socials: SocialLink[]) {
   };
 }
 
-function fieldsToSocials(fields: Pick<FormState, "instagram" | "linkedin" | "github">) {
+type SocialFields = Pick<FormState, "instagram" | "linkedin" | "github">;
+
+function socialEntries(fields: SocialFields) {
   return [
-    { label: "Instagram", url: fields.instagram },
-    { label: "LinkedIn", url: fields.linkedin },
-    { label: "GitHub", url: fields.github },
-  ].flatMap(({ label, url }) => {
-    const trimmedUrl = url.trim();
-    return trimmedUrl ? [{ label, url: trimmedUrl }] : [];
-  });
+    { label: "Instagram", raw: fields.instagram },
+    { label: "LinkedIn", raw: fields.linkedin },
+    { label: "GitHub", raw: fields.github },
+  ].map(({ label, raw }) => ({ label, raw, url: normalizeSocialUrl(raw) }));
+}
+
+// Only safe web links are saved; anything else is caught by
+// invalidSocialLabels before the user can continue.
+function fieldsToSocials(fields: SocialFields): SocialLink[] {
+  return socialEntries(fields).flatMap(({ label, url }) =>
+    url ? [{ label, url }] : [],
+  );
+}
+
+// Fields with text in them that isn't a safe web link.
+function invalidSocialLabels(fields: SocialFields): string[] {
+  return socialEntries(fields)
+    .filter(({ raw, url }) => raw.trim() && !url)
+    .map(({ label }) => label);
 }
 
 function emptyForm(): FormState {
@@ -345,6 +360,16 @@ export default function OnboardingStep({
     if (stage === "campus" && !isAcademicYear(form.year)) {
       setError("Select your year to continue.");
       return;
+    }
+
+    if (stage === "socials") {
+      const invalid = invalidSocialLabels(form);
+      if (invalid.length > 0) {
+        setError(
+          `Check your ${invalid.join(" and ")} link: use a web address like https://instagram.com/yourname, or leave it blank.`,
+        );
+        return;
+      }
     }
 
     try {
