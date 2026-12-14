@@ -9,7 +9,7 @@ import ScheduleSetup from "@/components/schedule/ScheduleSetup";
 const PROFILE_KEY = "cuny-buddies:profile";
 
 // Last onboarding step: import the schedule or enter free time.
-export default function OnboardingSchedule() {
+export default function OnboardingSchedule({ owner }: { owner: string | null }) {
   const router = useRouter();
 
   useEffect(() => {
@@ -60,7 +60,7 @@ export default function OnboardingSchedule() {
               <div className="h-full w-full rounded-full bg-brand" />
             </div>
           </div>
-          <ScheduleSetup onFinish={() => router.push("/me")} />
+          <ScheduleSetup owner={owner} onFinish={() => router.push("/me")} />
         </section>
       </div>
     </main>

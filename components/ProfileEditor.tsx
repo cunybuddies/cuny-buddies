@@ -92,7 +92,8 @@ function formToUser(f: FormState): User {
   };
 }
 
-export default function ProfileEditor() {
+// `userId` is the signed-in user's id, for their saved schedule.
+export default function ProfileEditor({ userId }: { userId: string | null }) {
   const [form, setForm] = useState<FormState>(() => userToForm(currentUser));
   const [saved, setSaved] = useState(false);
   const [socialErrors, setSocialErrors] = useState<string[]>([]);
@@ -289,7 +290,7 @@ export default function ProfileEditor() {
       <section id="schedule" className="scroll-mt-6 rounded-2xl border border-border bg-surface p-6 sm:p-8">
         <h2 className="text-xl font-bold">Schedule</h2>
         <p className="mb-5 mt-1 text-sm text-muted">Your classes and free time, week by week.</p>
-        <ScheduleSetup />
+        <ScheduleSetup owner={userId} />
       </section>
     </div>
   );
