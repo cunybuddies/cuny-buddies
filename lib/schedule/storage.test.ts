@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptySchedule } from "@/lib/schedule/model";
-import { clearSchedule, fetchSchedule, loadSchedule, saveSchedule } from "@/lib/schedule/storage";
+import {
+  clearSchedule,
+  fetchSchedule,
+  loadPreferredSchedule,
+  loadSchedule,
+  saveSchedule,
+} from "@/lib/schedule/storage";
 
 const fetchMock = vi.fn<typeof fetch>(async () => new Response(null, { status: 200 }));
 const store = new Map<string, string>();
@@ -100,6 +106,30 @@ describe("fetchSchedule", () => {
     expect(await fetchSchedule()).toBeNull();
     fetchMock.mockRejectedValueOnce(new Error("offline"));
     expect(await fetchSchedule()).toBeNull();
+  });
+});
+
+describe("loadPreferredSchedule", () => {
+  it("prefers the account's schedule over an older browser copy", async () => {
+    store.set("cuny-buddies:schedule", JSON.stringify(emptySchedule("manual")));
+    const account = { ...emptySchedule("manual"), warnings: ["from the account"] };
+    fetchMock.mockResolvedValueOnce(Response.json({ schedule: account }));
+    expect(await loadPreferredSchedule()).toEqual(account);
+    expect(loadSchedule()).toEqual(account);
+  });
+
+  it("falls back to the browser copy when signed out or offline", async () => {
+    const local = emptySchedule("manual");
+    store.set("cuny-buddies:schedule", JSON.stringify(local));
+    fetchMock.mockResolvedValueOnce(Response.json({ error: "Sign in" }, { status: 401 }));
+    expect(await loadPreferredSchedule()).toEqual(local);
+    fetchMock.mockRejectedValueOnce(new Error("offline"));
+    expect(await loadPreferredSchedule()).toEqual(local);
+  });
+
+  it("returns null when neither has a schedule", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({ schedule: null }));
+    expect(await loadPreferredSchedule()).toBeNull();
   });
 });
 
