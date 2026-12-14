@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import FriendButton from "@/components/FriendButton";
 import ProfileHeader from "@/components/ProfileHeader";
 import Tag from "@/components/Tag";
 import {
@@ -25,24 +27,28 @@ export async function generateMetadata({
   };
 }
 
-export default async function ProfilePage({
+async function ProfileContent({
   params,
-}: PageProps<"/profile/[id]">) {
+}: {
+  params: PageProps<"/profile/[id]">["params"];
+}) {
   const { id } = await params;
   const user = getUser(id);
   const match = getMatchDetail(id);
   if (!user) notFound();
 
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-6">
-      <Link
-        href="/matches"
-        className="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-foreground"
-      >
-        <span aria-hidden>&lsaquo;</span> Back to matches
-      </Link>
-
-      <ProfileHeader user={user} matchPercent={matchPercentById[id]} />
+    <>
+      <ProfileHeader
+        user={user}
+        matchPercent={matchPercentById[id]}
+        friendAction={
+          <FriendButton
+            profileUserId={user.id}
+            profileName={displayName(user)}
+          />
+        }
+      />
 
       {/* Hobbies & clubs */}
       <section className="grid gap-4 sm:grid-cols-2">
@@ -120,6 +126,31 @@ export default async function ProfilePage({
           Full schedule, socials and chat unlock once you&apos;re friends.
         </p>
       </section>
+    </>
+  );
+}
+
+export default function ProfilePage({
+  params,
+}: PageProps<"/profile/[id]">) {
+  return (
+    <div className="mx-auto flex max-w-4xl flex-col gap-6">
+      <Link
+        href="/matches"
+        className="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-foreground"
+      >
+        <span aria-hidden>&lsaquo;</span> Back to matches
+      </Link>
+      <Suspense
+        fallback={
+          <div
+            className="min-h-48 animate-pulse rounded-2xl bg-surface"
+            aria-label="Loading profile"
+          />
+        }
+      >
+        <ProfileContent params={params} />
+      </Suspense>
     </div>
   );
 }
