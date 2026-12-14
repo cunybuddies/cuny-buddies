@@ -58,17 +58,41 @@ export async function getUser(id: string): Promise<User | null> {
   return doc && hasCompleteProfile(doc) ? toUser(doc) : null;
 }
 
-// Students on a campus, excluding the viewer.
+// The login account's names and email, for prefilling onboarding.
+export async function getAccount(
+  id: string,
+): Promise<{ firstName: string; lastName: string; email: string; onboardingCompleted: boolean } | null> {
+  const doc = await users().findOne({ _id: id });
+  if (!doc) return null;
+  return {
+    firstName: doc.firstName ?? "",
+    lastName: doc.lastName ?? "",
+    email: doc.email ?? "",
+    onboardingCompleted: doc.onboardingCompleted ?? hasCompleteProfile(doc),
+  };
+}
+
+// Complete profiles for the given ids, in the given order; unknown ids are skipped.
+export async function getUsers(ids: string[]): Promise<User[]> {
+  if (!ids.length) return [];
+  const docs = await users().find({ _id: { $in: ids } }, { projection }).toArray();
+  const byId = new Map(docs.filter(hasCompleteProfile).map((doc) => [doc._id, toUser(doc)]));
+  return ids.flatMap((id) => byId.get(id) ?? []);
+}
+
+// Students on a campus, excluding the viewer: the most recently active, up
+// to `limit`, so a matches page stays fast on a large campus.
 export async function listUsersByCampus(
   campusId: CampusId,
   excludeId?: string,
+  limit = 200,
 ): Promise<User[]> {
   const filter = {
     campusId,
     onboardingCompleted: { $ne: false },
     ...(excludeId ? { _id: { $ne: excludeId } } : {}),
   };
-  return (await users().find(filter, { projection }).toArray())
+  return (await users().find(filter, { projection }).sort({ updatedAt: -1 }).limit(limit).toArray())
     .filter(hasCompleteProfile)
     .map(toUser);
 }
@@ -120,7 +144,8 @@ export async function upsertUserAccount(account: {
 }
 
 // Updates the existing WorkOS-linked record with the completed app profile.
-export async function saveUser({ id, ...profile }: User): Promise<void> {
+// False when the account record is missing.
+export async function saveUser({ id, ...profile }: User): Promise<boolean> {
   const now = new Date();
   const result = await users().updateOne(
     { _id: id },
@@ -132,7 +157,5 @@ export async function saveUser({ id, ...profile }: User): Promise<void> {
       },
     },
   );
-  if (result.matchedCount === 0) {
-    throw new Error("Cannot save a profile without its WorkOS account record.");
-  }
+  return result.matchedCount === 1;
 }

@@ -1,19 +1,26 @@
 import { authkitProxy } from "@workos-inc/authkit-nextjs";
 
 export default authkitProxy({
-  // The schedule API and the onboarding schedule step run withAuth(), so they
-  // must be covered by the proxy; they're listed as unauthenticated so the
-  // middleware lets signed-out requests through (the API returns its own 401)
-  // instead of redirecting to sign-in.
+  // The APIs and the onboarding schedule step run withAuth(), so they must be
+  // covered by the proxy; they're listed as unauthenticated so the middleware
+  // lets signed-out requests through (the APIs return their own 401) instead
+  // of redirecting to sign-in.
   middlewareAuth: {
     enabled: true,
-    unauthenticatedPaths: ["/api/schedule/:path*", "/welcome/calendar"],
+    unauthenticatedPaths: [
+      "/api/schedule/:path*",
+      "/api/profile/:path*",
+      "/api/friends/:path*",
+      "/welcome/calendar",
+    ],
   },
 });
 
 export const config = {
   matcher: [
     "/api/schedule/:path*",
+    "/api/profile/:path*",
+    "/api/friends/:path*",
     "/friends/:path*",
     "/matches/:path*",
     "/me/:path*",

@@ -2,29 +2,45 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import Avatar from "@/components/Avatar";
-import FriendsDevPanel from "@/components/FriendsDevPanel";
 import IncomingRequests from "@/components/IncomingRequests";
 import MatchFriendStatus from "@/components/MatchFriendStatus";
 import UnseenRequestsBadge from "@/components/UnseenRequestsBadge";
+import { connection } from "next/server";
 import { campusName } from "@/lib/campuses";
-import {
-  getCurrentUser,
-  getMatches,
-  matchPercentById,
-} from "@/lib/mock-data";
+import { requireProfile } from "@/lib/current-user";
+import { getSchedules } from "@/lib/db/schedules";
+import { listUsersByCampus } from "@/lib/db/users";
+import { matchStudents, todayInNewYork } from "@/lib/matching";
 import { displayName, initials } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Matches · CUNY Buddies" };
+
+// "Free together 3h 15m this week · 1 shared class"
+function shareSummary(freeMinutes: number, classes: number): string {
+  const h = Math.floor(freeMinutes / 60);
+  const m = freeMinutes % 60;
+  const free = freeMinutes
+    ? `Free together ${[h && `${h}h`, m && `${m}m`].filter(Boolean).join(" ")} this week`
+    : "No shared free time this week";
+  return classes ? `${free} · ${classes} shared class${classes > 1 ? "es" : ""}` : free;
+}
 
 async function MatchesContent({
   searchParams,
 }: {
   searchParams: PageProps<"/matches">["searchParams"];
 }) {
+  await connection();
   const { tab } = await searchParams;
   const showingRequests = tab === "requests";
-  const currentUser = getCurrentUser();
-  const matches = getMatches();
+  const currentUser = await requireProfile();
+  const others = await listUsersByCampus(currentUser.campusId, currentUser.id);
+  const schedules = await getSchedules([currentUser.id, ...others.map((u) => u.id)]);
+  const matches = matchStudents(
+    { user: currentUser, schedule: schedules.get(currentUser.id) ?? null },
+    others.map((user) => ({ user, schedule: schedules.get(user.id) ?? null })),
+    todayInNewYork(),
+  );
   const currentInterests = [...currentUser.hobbies, ...currentUser.clubs];
 
   return (
@@ -75,7 +91,6 @@ async function MatchesContent({
           className="mt-6"
         >
           <IncomingRequests currentInterests={currentInterests} />
-          <FriendsDevPanel />
         </section>
       ) : (
         <section
@@ -83,7 +98,13 @@ async function MatchesContent({
           className="mt-6"
         >
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {matches.map((user) => (
+            {matches.length === 0 && (
+              <p className="rounded-2xl border border-border bg-surface p-6 text-muted sm:col-span-2 lg:col-span-3">
+                No other students at {campusName(currentUser.campusId)} have finished their profile yet.
+                Invite classmates to join, and they&apos;ll show up here.
+              </p>
+            )}
+            {matches.map(({ user, matchPercent, sharedFreeMinutes, sharedClasses }) => (
               <Link
                 key={user.id}
                 href={`/profile/${user.id}`}
@@ -105,10 +126,11 @@ async function MatchesContent({
                   <div className="flex flex-wrap items-center gap-2 sm:justify-end">
                     <MatchFriendStatus userId={user.id} />
                     <span className="rounded-full bg-brand-soft px-3 py-1 text-sm font-semibold text-brand-soft-fg">
-                      {matchPercentById[user.id] ?? 0}% match
+                      {matchPercent}% match
                     </span>
                   </div>
                 </div>
+                <p className="text-sm text-muted">{shareSummary(sharedFreeMinutes, sharedClasses.length)}</p>
               </Link>
             ))}
           </div>

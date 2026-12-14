@@ -1,26 +1,13 @@
 "use client";
 
-import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Avatar from "@/components/Avatar";
 import Button from "@/components/Button";
 import ScheduleSetup from "@/components/schedule/ScheduleSetup";
 
-const PROFILE_KEY = "cuny-buddies:profile";
-
 // Last onboarding step: import the schedule or enter free time.
-export default function OnboardingSchedule({ owner }: { owner: string | null }) {
+export default function OnboardingSchedule({ owner }: { owner: string }) {
   const router = useRouter();
-
-  useEffect(() => {
-    let hasProfile = false;
-    try {
-      hasProfile = !!localStorage.getItem(PROFILE_KEY);
-    } catch {
-      // Storage blocked: onboarding can't have saved a profile either.
-    }
-    if (!hasProfile) router.replace("/welcome");
-  }, [router]);
 
   return (
     <main className="min-h-screen bg-bg px-4 py-6 sm:px-8 sm:py-8">

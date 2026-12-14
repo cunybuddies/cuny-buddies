@@ -1,15 +1,13 @@
 "use client";
 
-// Editable "my profile" form. Persists to localStorage for now; the MongoDB
-// write is a separate backend task. Nothing leaves the browser.
+// Editable "my profile" form. Loads and saves the profile on the account.
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Button from "@/components/Button";
 import ScheduleSetup from "@/components/schedule/ScheduleSetup";
 import {
   BOROUGHS,
   CAMPUSES,
-  isCampusId,
   type CampusId,
 } from "@/lib/campuses";
 import { ACADEMIC_YEARS, isAcademicYear } from "@/lib/years";
@@ -19,10 +17,8 @@ import {
   type SocialLink,
   type User,
 } from "@/lib/types";
-import { currentUser } from "@/lib/mock-data";
+import { saveDraft, saveProfileToAccount } from "@/lib/profile-client";
 import { parseSocialLines } from "@/lib/social-links";
-
-const STORAGE_KEY = "cuny-buddies:profile";
 
 // The form keeps list fields as raw strings so they are easy to type into.
 type FormState = {
@@ -59,11 +55,11 @@ function userToForm(u: User): FormState {
     firstName: u.firstName,
     lastName: u.lastName,
     showLastInitialOnly: u.showLastInitialOnly,
-    age: String(u.age),
+    age: u.age ? String(u.age) : "",
     gender: u.gender,
     showGender: u.showGender,
-    // Profiles saved before campuses existed have no valid campusId.
-    campusId: isCampusId(u.campusId) ? u.campusId : currentUser.campusId,
+    // Saved profiles always have a valid campusId (the server checks it).
+    campusId: u.campusId,
     majors: arrToCsv(u.majors),
     year: u.year,
     hobbies: arrToCsv(u.hobbies),
@@ -75,7 +71,7 @@ function userToForm(u: User): FormState {
 
 function formToUser(f: FormState): User {
   return {
-    id: currentUser.id,
+    id: "me", // replaced with the signed-in id on save
     firstName: f.firstName.trim(),
     lastName: f.lastName.trim(),
     showLastInitialOnly: f.showLastInitialOnly,
@@ -92,41 +88,33 @@ function formToUser(f: FormState): User {
   };
 }
 
-// `userId` is the signed-in user's id, for their saved schedule.
-export default function ProfileEditor({ userId }: { userId: string | null }) {
-  const [form, setForm] = useState<FormState>(() => userToForm(currentUser));
+// Starts from the profile saved to the account (loaded on the server) and
+// saves back to it; the browser keeps a copy for onboarding.
+export default function ProfileEditor({ initial }: { initial: User }) {
+  const [form, setForm] = useState<FormState>(() => userToForm(initial));
   const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const [socialErrors, setSocialErrors] = useState<string[]>([]);
-
-  // Hydrate from localStorage after mount. This must run in an effect, not a
-  // lazy initializer: localStorage is unavailable during SSR, so reading it in
-  // render would cause a hydration mismatch. One-time sync from a browser store.
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time hydration from localStorage
-      if (stored) setForm(userToForm(JSON.parse(stored) as User));
-    } catch {
-      // ignore unavailable/corrupt storage; fall back to defaults
-    }
-  }, []);
 
   function set<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((prev) => ({ ...prev, [key]: value }));
     setSaved(false);
   }
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const { errors } = parseSocialLines(form.socials);
     setSocialErrors(errors);
     if (errors.length > 0) return;
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(formToUser(form)));
-      setSaved(true);
-    } catch {
-      // storage unavailable (e.g. private window); leave UI unchanged
-    }
+    const user = { ...formToUser(form), id: initial.id };
+    setSaving(true);
+    const error = await saveProfileToAccount(user);
+    setSaving(false);
+    setSaveError(error ?? "");
+    if (error) return;
+    setSaved(true);
+    saveDraft(user, user.id);
   }
 
   const input =
@@ -280,9 +268,16 @@ export default function ProfileEditor({ userId }: { userId: string | null }) {
         </div>
 
         <div className="mt-6 flex items-center gap-4">
-          <Button type="submit">Save changes</Button>
+          <Button type="submit" disabled={saving}>
+            {saving ? "Saving…" : "Save changes"}
+          </Button>
           {saved && (
             <span className="text-sm font-medium text-brand">Saved.</span>
+          )}
+          {saveError && (
+            <span role="alert" className="text-sm font-medium text-red-700">
+              {saveError}
+            </span>
           )}
         </div>
       </div>
@@ -290,7 +285,7 @@ export default function ProfileEditor({ userId }: { userId: string | null }) {
       <section id="schedule" className="scroll-mt-6 rounded-2xl border border-border bg-surface p-6 sm:p-8">
         <h2 className="text-xl font-bold">Schedule</h2>
         <p className="mb-5 mt-1 text-sm text-muted">Your classes and free time, week by week.</p>
-        <ScheduleSetup owner={userId} />
+        <ScheduleSetup owner={initial.id} />
       </section>
     </div>
   );
