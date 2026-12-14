@@ -20,6 +20,7 @@ export default function IncomingRequests({
     ready,
     error: providerError,
     refreshIncoming,
+    revision,
     acceptIncoming,
     declineIncoming,
   } = useFriends();
@@ -48,7 +49,7 @@ export default function IncomingRequests({
     return () => {
       active = false;
     };
-  }, [ready, refreshIncoming]);
+  }, [ready, revision, refreshIncoming]);
 
   useEffect(() => {
     if (!toast) return;

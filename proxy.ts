@@ -7,7 +7,12 @@ export default authkitProxy({
   // of redirecting to sign-in.
   middlewareAuth: {
     enabled: true,
-    unauthenticatedPaths: ["/api/schedule/:path*", "/api/profile/:path*", "/welcome/calendar"],
+    unauthenticatedPaths: [
+      "/api/schedule/:path*",
+      "/api/profile/:path*",
+      "/api/friends/:path*",
+      "/welcome/calendar",
+    ],
   },
 });
 
@@ -15,6 +20,7 @@ export const config = {
   matcher: [
     "/api/schedule/:path*",
     "/api/profile/:path*",
+    "/api/friends/:path*",
     "/friends/:path*",
     "/matches/:path*",
     "/me/:path*",

@@ -7,7 +7,7 @@ import { CAMPUS_IDS } from "@/lib/campuses";
 
 export const DB_NAME = "cuny-buddies";
 
-export const COLLECTIONS = { users: "users", schedules: "schedules" } as const;
+export const COLLECTIONS = { users: "users", schedules: "schedules", friendships: "friendships" } as const;
 
 const stringArray = { bsonType: "array", items: { bsonType: "string" } };
 
@@ -101,6 +101,24 @@ export const schedulesValidator = {
   },
 };
 
+// One document per pair of students, keyed by both ids in sorted order, so a
+// pair can't have two requests at once. `from` sent the request, `to` got it.
+export const friendshipsValidator = {
+  $jsonSchema: {
+    bsonType: "object",
+    required: ["_id", "from", "to", "status", "seen", "createdAt", "updatedAt"],
+    properties: {
+      _id: { bsonType: "string" },
+      from: { bsonType: "string" },
+      to: { bsonType: "string" },
+      status: { enum: ["pending", "accepted"] },
+      seen: { bsonType: "bool" }, // the recipient has seen the pending request
+      createdAt: { bsonType: "date" },
+      updatedAt: { bsonType: "date" },
+    },
+  },
+};
+
 async function applyValidator(db: Db, name: string, validator: object) {
   const [existing] = await db.listCollections({ name }, { nameOnly: false }).toArray();
   if (!existing) {
@@ -115,7 +133,11 @@ async function applyValidator(db: Db, name: string, validator: object) {
 export async function ensureSchema(db: Db) {
   await applyValidator(db, COLLECTIONS.users, usersValidator);
   await applyValidator(db, COLLECTIONS.schedules, schedulesValidator);
+  await applyValidator(db, COLLECTIONS.friendships, friendshipsValidator);
 
   // Campus is the primary filter for listing and matching.
   await db.collection(COLLECTIONS.users).createIndex({ campusId: 1 });
+  // Incoming requests and friend lists, from either side.
+  await db.collection(COLLECTIONS.friendships).createIndex({ to: 1, status: 1 });
+  await db.collection(COLLECTIONS.friendships).createIndex({ from: 1, status: 1 });
 }

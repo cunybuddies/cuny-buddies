@@ -14,6 +14,7 @@ export default function FriendsPageContent() {
     ready,
     error: providerError,
     refreshFriends,
+    revision,
   } = useFriends();
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -36,7 +37,7 @@ export default function FriendsPageContent() {
     return () => {
       active = false;
     };
-  }, [ready, refreshFriends]);
+  }, [ready, revision, refreshFriends]);
 
   async function retryLoading() {
     setLoadError(null);
