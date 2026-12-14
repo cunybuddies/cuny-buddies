@@ -21,3 +21,13 @@ describe("authkit proxy coverage for the schedule API", () => {
     expect(middlewareAuth.unauthenticatedPaths).toContain(SCHEDULE_PATH);
   });
 });
+
+describe("authkit proxy coverage for the profile API", () => {
+  const PROFILE_PATH = "/api/profile/:path*";
+
+  it("covers the profile API and lets it return its own 401", () => {
+    const { middlewareAuth } = proxy as unknown as { middlewareAuth: { unauthenticatedPaths: string[] } };
+    expect(config.matcher).toContain(PROFILE_PATH);
+    expect(middlewareAuth.unauthenticatedPaths).toContain(PROFILE_PATH);
+  });
+});

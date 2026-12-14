@@ -12,6 +12,7 @@ import {
 } from "@/lib/campuses";
 import { ACADEMIC_YEARS, isAcademicYear } from "@/lib/years";
 import { currentUser } from "@/lib/mock-data";
+import { fetchAccountProfile, saveProfileToAccount } from "@/lib/profile-client";
 import type { Gender, SocialLink, User } from "@/lib/types";
 
 const STORAGE_KEY = "cuny-buddies:profile";
@@ -266,6 +267,7 @@ export default function OnboardingStep({
       : null;
 
   useEffect(() => {
+    let local = false;
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
@@ -279,11 +281,32 @@ export default function OnboardingStep({
         ) {
           // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time hydration from localStorage
           setForm(userToForm(parsed));
+          local = true;
         }
       }
     } catch {
       setError("We couldn’t load your saved profile. Please refresh and try again.");
     }
+    if (local) return;
+
+    // Nothing in this browser: start from the account's saved profile, or
+    // at least the name the student signed up with.
+    let active = true;
+    void fetchAccountProfile().then((data) => {
+      if (!active || !data) return;
+      if (data.profile) setForm(userToForm(data.profile));
+      else if (data.account) {
+        const { firstName, lastName } = data.account;
+        setForm((current) => ({
+          ...current,
+          firstName: current.firstName || firstName,
+          lastName: current.lastName || lastName,
+        }));
+      }
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   function update<K extends keyof FormState>(key: K, value: FormState[K]) {
@@ -332,7 +355,7 @@ export default function OnboardingStep({
     setOtherAnswer("");
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (stageIndex < 0) {
       setError("This onboarding page could not be found.");
@@ -353,6 +376,16 @@ export default function OnboardingStep({
     } catch {
       setError("We couldn’t save your profile in this browser. Check storage settings and try again.");
       return;
+    }
+
+    // The socials step is the last profile step: save the profile to the
+    // account so other students can match with it.
+    if (stage === "socials") {
+      const result = await saveProfileToAccount(user);
+      if (result) {
+        setError(result);
+        return;
+      }
     }
 
     if (stageIndex === stages.length - 1) {

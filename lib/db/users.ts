@@ -58,6 +58,20 @@ export async function getUser(id: string): Promise<User | null> {
   return doc && hasCompleteProfile(doc) ? toUser(doc) : null;
 }
 
+// The login account's names and email, for prefilling onboarding.
+export async function getAccount(
+  id: string,
+): Promise<{ firstName: string; lastName: string; email: string; onboardingCompleted: boolean } | null> {
+  const doc = await users().findOne({ _id: id });
+  if (!doc) return null;
+  return {
+    firstName: doc.firstName ?? "",
+    lastName: doc.lastName ?? "",
+    email: doc.email ?? "",
+    onboardingCompleted: doc.onboardingCompleted ?? hasCompleteProfile(doc),
+  };
+}
+
 // Students on a campus, excluding the viewer.
 export async function listUsersByCampus(
   campusId: CampusId,
