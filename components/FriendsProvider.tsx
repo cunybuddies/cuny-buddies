@@ -9,9 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { currentUser, mockUsers } from "@/lib/mock-data";
-import { mockFriendsService } from "@/lib/friends/mock-service";
-import type { MockFriendsService } from "@/lib/friends/mock-service";
+import { apiFriendsService } from "@/lib/friends/api-service";
 import type { User } from "@/lib/types";
 import type {
   ConnectionStatus,
@@ -33,13 +31,9 @@ interface FriendsContextValue {
   refreshFriends(): Promise<User[]>;
   acceptIncoming(userId: string): Promise<void>;
   declineIncoming(userId: string): Promise<void>;
-  developmentTools: FriendsDevelopmentTools | null;
-}
-
-interface FriendsDevelopmentTools {
-  users: User[];
-  simulateIncomingRequest(userId: string): Promise<void>;
-  reset(): Promise<void>;
+  // Bumped when the tab regains focus, so lists reload after another student
+  // sends or accepts a request.
+  revision: number;
 }
 
 interface FriendsState {
@@ -50,6 +44,7 @@ interface FriendsState {
   unseenCount: number;
   ready: boolean;
   error: string | null;
+  revision: number;
 }
 
 const FriendsContext = createContext<FriendsContextValue | null>(null);
@@ -68,34 +63,20 @@ function stateForService(
         unseenCount: 0,
         ready: true,
         error: null,
+        revision: 0,
       };
 }
 
-function isDevelopmentMockService(
-  service: FriendsService,
-): service is MockFriendsService {
-  return (
-    "simulateIncomingRequest" in service &&
-    typeof service.simulateIncomingRequest === "function" &&
-    "reset" in service &&
-    typeof service.reset === "function"
-  );
-}
-
-function isHydratable(
-  service: FriendsService,
-): service is FriendsService & { hydrate: () => Promise<void> } {
-  return "hydrate" in service && typeof service.hydrate === "function";
-}
+const POLL_MS = 30_000;
 
 export function FriendsProvider({
   children,
-  service = mockFriendsService,
-  currentUserId = currentUser.id,
+  service = apiFriendsService,
+  currentUserId,
 }: {
   children: ReactNode;
   service?: FriendsService;
-  currentUserId?: string;
+  currentUserId: string;
 }) {
   const [state, setState] = useState<FriendsState>(() => ({
     service,
@@ -105,6 +86,7 @@ export function FriendsProvider({
     unseenCount: 0,
     ready: false,
     error: null,
+    revision: 0,
   }));
 
   useEffect(() => {
@@ -112,7 +94,6 @@ export function FriendsProvider({
 
     void (async () => {
       try {
-        if (isHydratable(service)) await service.hydrate();
         const unseenCount = await service.unseenCount();
         if (active) {
           setState({
@@ -123,6 +104,7 @@ export function FriendsProvider({
             unseenCount,
             ready: true,
             error: null,
+            revision: 0,
           });
         }
       } catch (cause) {
@@ -138,6 +120,7 @@ export function FriendsProvider({
               cause instanceof Error
                 ? cause.message
                 : "Could not load friend data.",
+            revision: 0,
           });
         }
       }
@@ -145,6 +128,38 @@ export function FriendsProvider({
 
     return () => {
       active = false;
+    };
+  }, [service]);
+
+  // Requests come from other students: check the badge every 30 seconds, and
+  // reload statuses and lists when the tab regains focus.
+  useEffect(() => {
+    let active = true;
+    const updateUnseen = () =>
+      service
+        .unseenCount()
+        .then((unseenCount) => {
+          if (active) setState((current) => ({ ...stateForService(current, service), unseenCount }));
+        })
+        .catch(() => {});
+    const onFocus = () => {
+      if (document.visibilityState !== "visible") return;
+      void updateUnseen();
+      setState((current) => {
+        const base = stateForService(current, service);
+        return { ...base, statuses: {}, revision: base.revision + 1 };
+      });
+    };
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void updateUnseen();
+    }, POLL_MS);
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
     };
   }, [service]);
 
@@ -255,69 +270,6 @@ export function FriendsProvider({
     [service],
   );
 
-  const simulateIncomingRequest = useCallback(
-    async (userId: string) => {
-      if (!isDevelopmentMockService(service)) {
-        throw new Error("Mock development tools are unavailable.");
-      }
-      const status = await service.getStatus(userId);
-      if (status !== "none") {
-        throw new Error("Reset mock state before using this connected profile.");
-      }
-      await service.simulateIncomingRequest(userId);
-      const [incomingRequests, unseenCount] = await Promise.all([
-        service.listIncoming(),
-        service.unseenCount(),
-      ]);
-      setState((current) => {
-        const base = stateForService(current, service);
-        return {
-          ...base,
-          incomingRequests,
-          unseenCount,
-          statuses: { ...base.statuses, [userId]: "received" },
-        };
-      });
-    },
-    [service],
-  );
-
-  const resetMockState = useCallback(async () => {
-    if (!isDevelopmentMockService(service)) {
-      throw new Error("Mock development tools are unavailable.");
-    }
-    await service.reset();
-    const [incomingRequests, unseenCount] = await Promise.all([
-      service.listIncoming(),
-      service.unseenCount(),
-    ]);
-    setState({
-      service,
-      statuses: Object.fromEntries(
-        mockUsers.map((user) => [user.id, "none" as const]),
-      ),
-      incomingRequests,
-      friends: [],
-      unseenCount,
-      ready: true,
-      error: null,
-    });
-  }, [service]);
-
-  const developmentTools = useMemo<FriendsDevelopmentTools | null>(() => {
-    if (
-      process.env.NODE_ENV !== "development" ||
-      !isDevelopmentMockService(service)
-    ) {
-      return null;
-    }
-    return {
-      users: mockUsers.filter((user) => user.id !== currentUserId),
-      simulateIncomingRequest,
-      reset: resetMockState,
-    };
-  }, [service, currentUserId, simulateIncomingRequest, resetMockState]);
-
   const value = useMemo(() => {
     const activeState =
       state.service === service
@@ -330,6 +282,7 @@ export function FriendsProvider({
             unseenCount: 0,
             ready: false,
             error: null,
+            revision: 0,
           };
     return {
       service,
@@ -346,7 +299,7 @@ export function FriendsProvider({
       refreshFriends,
       acceptIncoming,
       declineIncoming,
-      developmentTools,
+      revision: activeState.revision,
     };
   }, [
     service,
@@ -358,7 +311,6 @@ export function FriendsProvider({
     refreshFriends,
     acceptIncoming,
     declineIncoming,
-    developmentTools,
   ]);
 
   return (

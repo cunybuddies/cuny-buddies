@@ -11,7 +11,6 @@ import {
   type CampusId,
 } from "@/lib/campuses";
 import { ACADEMIC_YEARS, isAcademicYear } from "@/lib/years";
-import { currentUser } from "@/lib/mock-data";
 import { fetchAccountProfile, saveProfileToAccount } from "@/lib/profile-client";
 import type { Gender, SocialLink, User } from "@/lib/types";
 
@@ -199,7 +198,9 @@ function formToUser(form: FormState): User {
     age: Number(form.age) || 0,
     gender: form.gender,
     showGender: form.showGender,
-    campusId: isCampusId(form.campusId) ? form.campusId : currentUser.campusId,
+    // Empty until the campus step; the draft maps it back to "" and the
+    // server rejects a profile without a campus.
+    campusId: (isCampusId(form.campusId) ? form.campusId : "") as CampusId,
     majors: csvToArray(form.majors),
     year: form.year.trim(),
     hobbies: csvToArray(form.hobbies),

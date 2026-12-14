@@ -72,6 +72,14 @@ export async function getAccount(
   };
 }
 
+// Complete profiles for the given ids, in the given order; unknown ids are skipped.
+export async function getUsers(ids: string[]): Promise<User[]> {
+  if (!ids.length) return [];
+  const docs = await users().find({ _id: { $in: ids } }, { projection }).toArray();
+  const byId = new Map(docs.filter(hasCompleteProfile).map((doc) => [doc._id, toUser(doc)]));
+  return ids.flatMap((id) => byId.get(id) ?? []);
+}
+
 // Students on a campus, excluding the viewer.
 export async function listUsersByCampus(
   campusId: CampusId,

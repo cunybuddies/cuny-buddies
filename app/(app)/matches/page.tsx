@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import Avatar from "@/components/Avatar";
-import FriendsDevPanel from "@/components/FriendsDevPanel";
 import IncomingRequests from "@/components/IncomingRequests";
 import MatchFriendStatus from "@/components/MatchFriendStatus";
 import UnseenRequestsBadge from "@/components/UnseenRequestsBadge";
@@ -92,7 +91,6 @@ async function MatchesContent({
           className="mt-6"
         >
           <IncomingRequests currentInterests={currentInterests} />
-          <FriendsDevPanel />
         </section>
       ) : (
         <section

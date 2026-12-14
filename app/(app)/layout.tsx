@@ -6,10 +6,10 @@ import Sidebar from "@/components/Sidebar";
 
 async function AuthenticatedAppLayout({ children }: { children: ReactNode }) {
   await connection();
-  await withAuth({ ensureSignedIn: true });
+  const { user } = await withAuth({ ensureSignedIn: true });
 
   return (
-    <FriendsProvider>
+    <FriendsProvider currentUserId={user.id}>
       <div className="flex min-h-screen bg-bg">
         <Sidebar />
         <main className="flex-1 p-6 sm:p-10">{children}</main>

@@ -6,7 +6,7 @@ export default authkitProxy({
   // their own 401 instead of redirecting to sign-in.
   middlewareAuth: {
     enabled: true,
-    unauthenticatedPaths: ["/api/schedule/:path*", "/api/profile/:path*"],
+    unauthenticatedPaths: ["/api/schedule/:path*", "/api/profile/:path*", "/api/friends/:path*"],
   },
 });
 
@@ -14,6 +14,7 @@ export const config = {
   matcher: [
     "/api/schedule/:path*",
     "/api/profile/:path*",
+    "/api/friends/:path*",
     "/friends/:path*",
     "/matches/:path*",
     "/me/:path*",
