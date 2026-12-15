@@ -27,26 +27,36 @@ export function pickActivity(fromName: string, toName: string): string {
 }
 
 export function suggestIcebreaker(ctx: SharedContext): string {
+  return suggestIcebreakers(ctx)[0];
+}
+
+export function suggestIcebreakers(ctx: SharedContext): [string, ...string[]] {
   const name = ctx.toName.trim() || "there";
   const course = ctx.sharedClasses?.[0];
   const block = ctx.sharedFreeBlocks?.[0];
+  const freeTime = block ? formatBlock(block) : undefined;
   const hobby = ctx.sharedHobbies?.[0];
   const activity = pickActivity(ctx.fromName.trim(), name);
 
-  if (course && block) {
-    return `Hi ${name}! We're both in ${course} and free ${formatBlock(block)}. Want to ${activity}?`;
+  let opener: string;
+  if (course && freeTime) {
+    opener = `Hi ${name}! We're both in ${course} and free ${freeTime}. Want to ${activity}?`;
+  } else if (course) {
+    opener = `Hi ${name}! We're both in ${course}. Want to ${activity} sometime this week?`;
+  } else if (freeTime && hobby) {
+    opener = `Hi ${name}! We both like ${hobby} and we're free ${freeTime}. Want to meet up?`;
+  } else if (freeTime) {
+    opener = `Hi ${name}! We're both free ${freeTime}. Want to ${activity}?`;
+  } else if (hobby) {
+    opener = `Hi ${name}! I saw you're into ${hobby} too. How did you get into it?`;
+  } else {
+    opener = `Hi ${name}! I'm also at CUNY. What are you studying?`;
   }
-  if (course) {
-    return `Hi ${name}! We're both in ${course}. Want to ${activity} sometime this week?`;
-  }
-  if (block && hobby) {
-    return `Hi ${name}! We both like ${hobby} and we're free ${formatBlock(block)}. Want to meet up?`;
-  }
-  if (block) {
-    return `Hi ${name}! We're both free ${formatBlock(block)}. Want to ${activity}?`;
-  }
-  if (hobby) {
-    return `Hi ${name}! I saw you're into ${hobby} too. How did you get into it?`;
-  }
-  return `Hi ${name}! I'm also at CUNY. What are you studying?`;
+
+  const starters: [string, ...string[]] = [opener];
+  if (course) starters.push(`Hey ${name}, want to compare notes from ${course} sometime?`);
+  if (freeTime) starters.push(`Hey ${name}, are you up for a study break ${freeTime}?`);
+  if (hobby) starters.push(`Hey ${name}! Have you met anyone else on campus who's into ${hobby} too?`);
+  starters.push(`Hey ${name}! How's your semester going?`, `Hi ${name}! What's your favorite spot on campus?`);
+  return starters;
 }

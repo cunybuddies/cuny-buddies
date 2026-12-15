@@ -8,7 +8,13 @@ import { CAMPUS_IDS } from "@/lib/campuses";
 
 export const DB_NAME = "cuny-buddies";
 
-export const COLLECTIONS = { users: "users", schedules: "schedules", friendships: "friendships", avatars: "avatars" } as const;
+export const COLLECTIONS = {
+  users: "users",
+  schedules: "schedules",
+  friendships: "friendships",
+  messages: "messages",
+  avatars: "avatars",
+} as const;
 
 const stringArray = { bsonType: "array", items: { bsonType: "string" } };
 
@@ -120,6 +126,22 @@ export const friendshipsValidator = {
   },
 };
 
+export const messagesValidator = {
+  $jsonSchema: {
+    bsonType: "object",
+    required: ["_id", "friendshipId", "senderId", "recipientId", "text", "createdAt", "readAt", "retryKey"],
+    properties: {
+      _id: { bsonType: "objectId" },
+      friendshipId: { bsonType: "string" },
+      senderId: { bsonType: "string" },
+      recipientId: { bsonType: "string" },
+      text: { bsonType: "string", minLength: 1, maxLength: 2_000 },
+      createdAt: { bsonType: "date" },
+      readAt: { bsonType: ["date", "null"] },
+      retryKey: { bsonType: "string" },
+    },
+  },
+};
 // One profile photo per user, keyed by user id. The API checks the bytes.
 export const avatarsValidator = {
   $jsonSchema: {
@@ -149,6 +171,7 @@ export async function ensureSchema(db: Db) {
   await applyValidator(db, COLLECTIONS.users, usersValidator);
   await applyValidator(db, COLLECTIONS.schedules, schedulesValidator);
   await applyValidator(db, COLLECTIONS.friendships, friendshipsValidator);
+  await applyValidator(db, COLLECTIONS.messages, messagesValidator);
   await applyValidator(db, COLLECTIONS.avatars, avatarsValidator);
 
   // Campus is the primary filter for listing and matching.
@@ -156,4 +179,8 @@ export async function ensureSchema(db: Db) {
   // Incoming requests and friend lists, from either side.
   await db.collection(COLLECTIONS.friendships).createIndex({ to: 1, status: 1 });
   await db.collection(COLLECTIONS.friendships).createIndex({ from: 1, status: 1 });
+  const messages = db.collection(COLLECTIONS.messages);
+  await messages.createIndex({ friendshipId: 1, createdAt: -1, _id: -1 });
+  await messages.createIndex({ recipientId: 1, readAt: 1, senderId: 1 });
+  await messages.createIndex({ senderId: 1, retryKey: 1 }, { unique: true });
 }
