@@ -169,7 +169,7 @@ export default function FriendsPageContent() {
             <ul id="friends-list" ref={friendScroller} className="grid max-h-[65vh] gap-3 overflow-y-auto overscroll-contain pr-1 motion-safe:scroll-smooth">
               {visibleFriends.map((user) => (
                 <li key={user.id} className={`flex min-h-24 flex-wrap items-center gap-x-2 gap-y-3 rounded-2xl border bg-surface p-4 ${selectedId === user.id ? "border-brand" : "border-border"}`}>
-                  <Avatar initials={initials(user)} size="md" />
+                  <Avatar initials={initials(user)} size="md" userId={user.id} />
                   <div className="min-w-28 flex-1">
                     <Link href={`/profile/${user.id}`} className="rounded-sm font-semibold wrap-anywhere hover:underline focus-visible:outline-2 focus-visible:outline-brand">
                       {displayName(user)}
