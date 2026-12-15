@@ -42,8 +42,8 @@ export default function Sidebar() {
   const pathname = usePathname();
 
   return (
-    <aside className="flex w-60 shrink-0 flex-col gap-2 border-r border-border bg-bg p-4">
-      <Link href="/matches" className="mb-4 flex items-center gap-2 px-2 py-2">
+    <aside className="grid w-full shrink-0 grid-cols-2 gap-1 border-b border-border bg-bg px-4 pb-2 pt-1 sm:grid-cols-5 md:flex md:w-60 md:flex-col md:gap-2 md:border-b-0 md:border-r md:p-4">
+      <Link href="/matches" className="col-span-full flex items-center gap-2 px-2 py-2 md:mb-4">
         <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-foreground text-xs font-bold text-background">
           CB
         </span>
@@ -81,7 +81,7 @@ export default function Sidebar() {
         );
       })}
 
-      <form action={logout} onSubmit={clearSchedule} className="mt-auto">
+      <form action={logout} onSubmit={clearSchedule} className="md:mt-auto">
         <button
           type="submit"
           className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-muted transition-colors hover:bg-surface hover:text-foreground"
