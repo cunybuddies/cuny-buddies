@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import Avatar from "@/components/Avatar";
 import Button from "@/components/Button";
 import { AVATAR_SIZE } from "@/lib/avatar";
@@ -24,12 +24,30 @@ async function squarePhoto(file: File): Promise<Blob> {
   throw new Error("This browser can't save photos.");
 }
 
-// The signed-in student's photo on /me, with buttons to change or remove it.
-export default function ProfilePhoto({ userId, initials }: { userId: string; initials: string }) {
+// The signed-in student's photo, on /me and in onboarding, with buttons to
+// upload, change, or remove it. `onPhoto` reports whether they have one.
+export default function ProfilePhoto({
+  userId,
+  initials,
+  onPhoto,
+}: {
+  userId: string;
+  initials: string;
+  onPhoto?: (hasPhoto: boolean) => void;
+}) {
   const input = useRef<HTMLInputElement>(null);
   const [version, setVersion] = useState<number>();
+  const [hasPhoto, setHasPhoto] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  const photoShown = useCallback(
+    (shown: boolean) => {
+      setHasPhoto(shown);
+      onPhoto?.(shown);
+    },
+    [onPhoto],
+  );
 
   async function send(init: RequestInit) {
     setBusy(true);
@@ -62,15 +80,17 @@ export default function ProfilePhoto({ userId, initials }: { userId: string; ini
 
   return (
     <div className="flex items-center gap-4">
-      <Avatar initials={initials} size="lg" userId={userId} version={version} />
+      <Avatar initials={initials} size="lg" userId={userId} version={version} onPhoto={photoShown} />
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" className="px-4 py-2" disabled={busy} onClick={() => input.current?.click()}>
-            {busy ? "Saving…" : "Change photo"}
+          <Button type="button" variant={hasPhoto ? "outline" : "primary"} className="px-4 py-2" disabled={busy} onClick={() => input.current?.click()}>
+            {busy ? "Saving…" : hasPhoto ? "Change photo" : "Upload photo"}
           </Button>
-          <Button type="button" variant="outline" className="px-4 py-2" disabled={busy} onClick={() => void send({ method: "DELETE" })}>
-            Remove photo
-          </Button>
+          {hasPhoto && (
+            <Button type="button" variant="outline" className="px-4 py-2" disabled={busy} onClick={() => void send({ method: "DELETE" })}>
+              Remove photo
+            </Button>
+          )}
         </div>
         <p className="text-xs text-muted">Signed-in students can see your photo.</p>
         {error && (

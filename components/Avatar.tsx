@@ -12,17 +12,19 @@ const sizes: Record<Size, string> = {
 
 // Initials, covered by the student's photo when `userId` is given and they
 // have one. A missing photo (404) leaves the initials. `version` changes the
-// URL so a just-changed photo reloads.
+// URL so a just-changed photo reloads. `onPhoto` reports whether a photo shows.
 export default function Avatar({
   initials,
   size = "md",
   userId,
   version,
+  onPhoto,
 }: {
   initials: string;
   size?: Size;
   userId?: string;
   version?: number;
+  onPhoto?: (shown: boolean) => void;
 }) {
   const src = userId
     ? `/api/avatar/${encodeURIComponent(userId)}${version ? `?v=${version}` : ""}`
@@ -30,11 +32,13 @@ export default function Avatar({
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const img = useRef<HTMLImageElement>(null);
 
-  // The photo can fail before React attaches onError, during hydration.
+  // The photo can load or fail before React attaches its handlers, during hydration.
   useEffect(() => {
     const el = img.current;
-    if (el && el.complete && el.naturalWidth === 0) setFailedSrc(el.getAttribute("src"));
-  }, [src]);
+    if (!el?.complete) return;
+    if (el.naturalWidth === 0) setFailedSrc(el.getAttribute("src"));
+    onPhoto?.(el.naturalWidth > 0);
+  }, [src, onPhoto]);
 
   return (
     <div
@@ -50,7 +54,11 @@ export default function Avatar({
           alt=""
           loading="lazy"
           decoding="async"
-          onError={() => setFailedSrc(src)}
+          onLoad={() => onPhoto?.(true)}
+          onError={() => {
+            setFailedSrc(src);
+            onPhoto?.(false);
+          }}
           className="absolute inset-0 h-full w-full object-cover"
         />
       )}

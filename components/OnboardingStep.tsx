@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Avatar from "@/components/Avatar";
 import Button from "@/components/Button";
+import ProfilePhoto from "@/components/ProfilePhoto";
 import {
   BOROUGHS,
   CAMPUSES,
@@ -24,6 +26,7 @@ export type OnboardingStage =
   | "hobbies"
   | "clubs"
   | "socials"
+  | "photo"
   | "calendar";
 
 type FormState = {
@@ -52,6 +55,7 @@ const stages: { id: OnboardingStage; title: string }[] = [
   { id: "hobbies", title: "Hobbies" },
   { id: "clubs", title: "Clubs" },
   { id: "socials", title: "Social links" },
+  { id: "photo", title: "Your photo" },
   { id: "calendar", title: "Weekly availability" },
 ];
 
@@ -274,6 +278,7 @@ export default function OnboardingStep({
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [ownerId, setOwnerId] = useState<string | null>(null);
+  const [hasPhoto, setHasPhoto] = useState(false);
   const [otherOpen, setOtherOpen] = useState(false);
   const [otherAnswer, setOtherAnswer] = useState("");
   const stageIndex = stages.findIndex((item) => item.id === stage);
@@ -718,6 +723,24 @@ export default function OnboardingStep({
                 </div>
               )}
 
+              {stage === "photo" && (
+                <div className="flex flex-col gap-5">
+                  <div>
+                    <h2 className="text-xl font-bold">Add a profile photo</h2>
+                    <p className="mt-1 text-sm text-muted">
+                      Help classmates recognize you on campus. This step is optional.
+                    </p>
+                  </div>
+                  {ownerId && (
+                    <ProfilePhoto
+                      userId={ownerId}
+                      initials={`${form.firstName.charAt(0)}${form.lastName.charAt(0)}`.toUpperCase()}
+                      onPhoto={setHasPhoto}
+                    />
+                  )}
+                </div>
+              )}
+
               {error && (
                 <p role="alert" className="mt-5 text-sm font-medium text-red-700">
                   {error}
@@ -737,10 +760,18 @@ export default function OnboardingStep({
                 )}
                 {/* Submits the form so each step's checks run and the socials
                     step saves the profile before moving on. */}
-                <Button type="submit" disabled={saving}>
+                <Button type="submit" disabled={saving || (stage === "photo" && !hasPhoto)}>
                   {saving ? "Saving…" : "Continue"}
                 </Button>
               </div>
+              {stage === "photo" && !hasPhoto && (
+                <Link
+                  href={stageHref("calendar")}
+                  className="mx-auto mt-4 flex min-h-11 w-fit items-center px-3 text-center text-xs text-muted underline underline-offset-2 hover:text-foreground"
+                >
+                  I do not want to upload a photo at this time
+                </Link>
+              )}
             </form>
           </section>
 
