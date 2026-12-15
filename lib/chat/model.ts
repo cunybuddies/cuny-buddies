@@ -12,6 +12,15 @@ export type ChatPage = {
   nextBefore: string | null;
 };
 
-export function chatHref(friendId: string) {
-  return `/friends?${new URLSearchParams({ chat: friendId })}`;
+export type UnreadThread = {
+  friendId: string;
+  count: number;
+  latestMessageId: string;
+  senderName: string | null;
+};
+
+export function chatHref(friendId: string, messageId?: string) {
+  const query = new URLSearchParams({ friend: friendId });
+  if (messageId) query.set("message", messageId);
+  return `/chat?${query}`;
 }

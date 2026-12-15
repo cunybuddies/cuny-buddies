@@ -45,6 +45,7 @@ beforeEach(async () => {
 const url = (id: string) => `http://localhost/api/chat/${id}`;
 const context = (friendId: string) => ({ params: Promise.resolve({ friendId }) });
 const get = (id: string, before?: string) => GET(new Request(`${url(id)}${before ? `?${new URLSearchParams({ before })}` : ""}`), context(id));
+const getLinkedMessage = (id: string, message: string) => GET(new Request(`${url(id)}?${new URLSearchParams({ message })}`), context(id));
 const getSuggestion = (id: string) => GET(new Request(`${url(id)}?suggestion=1`), context(id));
 const write = (method: "POST" | "PATCH", id: string, body: string) => (method === "POST" ? POST : PATCH)(
   new Request(url(id), { method, headers: { "Content-Type": "application/json" }, body }), context(id),
@@ -74,6 +75,8 @@ describe("chat API", () => {
 
     await send("ben", "Hey, Ben!");
     expect(await (await getSuggestion("ben")).json()).toEqual(result);
+    auth.userId = "ben";
+    expect((await (await unread()).json()).threads[0].senderName).toBe("Ana S.");
     auth.userId = "cy";
     expect((await getSuggestion("ben")).status).toBe(403);
     auth.userId = null;
@@ -112,6 +115,8 @@ describe("chat API", () => {
     expect(third.nextBefore).toBeNull();
     expect([...third.messages, ...second.messages, ...first.messages].map((message) => message.id))
       .toEqual(inserted.map((message) => message._id.toHexString()));
+    expect(await (await getLinkedMessage("ben", third.messages[0].id)).json()).toEqual({ message: third.messages[0] });
+    expect((await getLinkedMessage("cy", third.messages[0].id)).status).toBe(404);
     expect((await get("cy", first.nextBefore!)).status).toBe(400);
     expect((await markRead("cy", first.nextBefore!)).status).toBe(400);
   });
@@ -129,53 +134,69 @@ describe("chat API", () => {
     expect(await getDb().collection(COLLECTIONS.messages).countDocuments()).toBe(2);
   });
 
-  it("marks only incoming messages through the cursor and leaves other dots intact", async () => {
+  it("counts unread messages and reports the latest unread message in each thread", async () => {
     auth.userId = "ben";
     const first = (await (await send("ana", "First")).json()).message;
     const later = (await (await send("ana", "Second")).json()).message;
     auth.userId = "cy";
-    await send("ana", "Other thread");
-    expect(await (await unread()).json()).toEqual({ friendIds: [] });
+    const other = (await (await send("ana", "Other thread")).json()).message;
+    expect(await (await unread()).json()).toEqual({ friendIds: [], threads: [] });
 
     auth.userId = "ana";
     const dots = await unread();
     expect(dots.headers.get("Cache-Control")).toBe("no-store");
-    expect((await dots.json()).friendIds.sort()).toEqual(["ben", "cy"]);
+    const { friendIds, threads } = await dots.json();
+    expect(friendIds.sort()).toEqual(["ben", "cy"]);
+    expect(threads).toHaveLength(2);
+    expect(threads).toEqual(expect.arrayContaining([
+      { friendId: "ben", count: 2, latestMessageId: later.id, senderName: null },
+      { friendId: "cy", count: 1, latestMessageId: other.id, senderName: null },
+    ]));
     await get("ben");
     expect(await (await markRead("ben", first.id)).json()).toEqual({ read: true });
-    expect((await (await unread()).json()).friendIds.sort()).toEqual(["ben", "cy"]);
+    expect((await (await unread()).json()).threads).toEqual(expect.arrayContaining([
+      { friendId: "ben", count: 1, latestMessageId: later.id, senderName: null },
+      { friendId: "cy", count: 1, latestMessageId: other.id, senderName: null },
+    ]));
     const outgoing = (await (await send("ben", "Reply")).json()).message;
     expect((await markRead("ben", later.id)).status).toBe(200);
-    expect(await (await unread()).json()).toEqual({ friendIds: ["cy"] });
+    expect(await (await unread()).json()).toEqual({
+      friendIds: ["cy"], threads: [{ friendId: "cy", count: 1, latestMessageId: other.id, senderName: null }],
+    });
 
     auth.userId = "ben";
-    expect(await (await unread()).json()).toEqual({ friendIds: ["ana"] });
+    expect(await (await unread()).json()).toEqual({
+      friendIds: ["ana"], threads: [{ friendId: "ana", count: 1, latestMessageId: outgoing.id, senderName: null }],
+    });
     await markRead("ana", outgoing.id);
-    expect(await (await unread()).json()).toEqual({ friendIds: [] });
+    expect(await (await unread()).json()).toEqual({ friendIds: [], threads: [] });
   });
 
   it("requires a signed-in participant with an accepted friendship", async () => {
     const message = (await (await send("ben", "Private message")).json()).message;
     auth.userId = null;
     expect((await get("ben")).status).toBe(401);
+    expect((await getLinkedMessage("ben", message.id)).status).toBe(401);
     expect((await send("ben", "Test")).status).toBe(401);
     expect((await markRead("ben", message.id)).status).toBe(401);
     expect((await unread()).status).toBe(401);
 
     auth.userId = "cy";
     expect((await get("ben")).status).toBe(403);
+    expect((await getLinkedMessage("ben", message.id)).status).toBe(403);
     expect((await send("ben", "Test")).status).toBe(403);
     expect((await markRead("ben", message.id)).status).toBe(403);
     expect((await get("stranger")).status).toBe(403);
     expect((await get("cy")).status).toBe(403);
     expect((await get("ana", message.id)).status).toBe(400);
     expect((await markRead("ana", message.id)).status).toBe(400);
-    expect(await (await unread()).json()).toEqual({ friendIds: [] });
+    expect(await (await unread()).json()).toEqual({ friendIds: [], threads: [] });
   });
 
   it("rejects malformed, oversized, and spoofed input", async () => {
     expect((await get("bad|user")).status).toBe(400);
     expect((await get("ben", "bad-cursor")).status).toBe(400);
+    expect((await getLinkedMessage("ben", "bad-cursor")).status).toBe(400);
     expect((await markRead("ben", "bad-cursor")).status).toBe(400);
     expect((await send("ben", " \n ")).status).toBe(400);
     expect((await send("ben", "x".repeat(2_001))).status).toBe(400);

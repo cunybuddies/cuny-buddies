@@ -1,10 +1,12 @@
 import "server-only";
 
 import { MongoServerError, ObjectId, type Filter } from "mongodb";
-import type { ChatMessage, ChatPage } from "@/lib/chat/model";
+import type { ChatMessage, ChatPage, UnreadThread } from "@/lib/chat/model";
 import { getDb } from "@/lib/db/client";
 import { listStatuses, pairId } from "@/lib/db/friends";
 import { COLLECTIONS } from "@/lib/db/schema";
+import { getUsers } from "@/lib/db/users";
+import { displayName } from "@/lib/types";
 
 type MessageDoc = {
   _id: ObjectId;
@@ -34,6 +36,11 @@ function toMessage(doc: MessageDoc): ChatMessage {
 
 function findCursor(friendshipId: string, id: string) {
   return messages().findOne({ friendshipId, _id: new ObjectId(id) });
+}
+
+export async function getMessage(me: string, friendId: string, id: string) {
+  const doc = await findCursor(pairId(me, friendId), id);
+  return doc ? toMessage(doc) : null;
 }
 
 export async function listMessages(me: string, friendId: string, before: string | null): Promise<ChatPage | null> {
@@ -95,10 +102,28 @@ export async function markMessagesRead(me: string, friendId: string, through: st
   return true;
 }
 
-export async function listUnreadFriends(me: string) {
-  const [senderIds, statuses] = await Promise.all([
-    messages().distinct("senderId", { recipientId: me, readAt: null }),
+export async function listUnreadThreads(me: string): Promise<UnreadThread[]> {
+  const [threads, statuses] = await Promise.all([
+    messages().aggregate<{ _id: string; count: number; latest: ObjectId; createdAt: Date }>([
+      { $match: { recipientId: me, readAt: null } },
+      { $sort: { createdAt: -1, _id: -1 } },
+      { $group: {
+        _id: "$senderId",
+        count: { $sum: 1 },
+        latest: { $first: "$_id" },
+        createdAt: { $first: "$createdAt" },
+      } },
+      { $sort: { createdAt: -1, latest: -1 } },
+    ]).toArray(),
     listStatuses(me),
   ]);
-  return senderIds.filter((id) => statuses[id] === "friends");
+  const friends = threads.filter((thread) => statuses[thread._id] === "friends");
+  const users = await getUsers(friends.map((thread) => thread._id));
+  const names = new Map(users.map((user) => [user.id, displayName(user)]));
+  return friends.map((thread) => ({
+    friendId: thread._id,
+    count: thread.count,
+    latestMessageId: thread.latest.toHexString(),
+    senderName: names.get(thread._id) ?? null,
+  }));
 }

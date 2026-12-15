@@ -1,4 +1,4 @@
-import type { ChatMessage, ChatPage } from "@/lib/chat/model";
+import type { ChatMessage, ChatPage, UnreadThread } from "@/lib/chat/model";
 
 export const CHAT_POLL_MS = 5_000;
 
@@ -29,9 +29,9 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
   return response.json();
 }
 
-export async function getUnreadFriends(signal: AbortSignal) {
-  const result = await request<{ friendIds: string[] }>("/api/chat/unread", { signal });
-  return result.friendIds;
+export async function getUnreadThreads(signal: AbortSignal) {
+  const result = await request<{ threads: UnreadThread[] }>("/api/chat/unread", { signal });
+  return result.threads;
 }
 
 function threadUrl(friendId: string) {
@@ -41,6 +41,12 @@ function threadUrl(friendId: string) {
 export function getChatPage(friendId: string, before: string | null, signal: AbortSignal) {
   const query = before ? `?${new URLSearchParams({ before })}` : "";
   return request<ChatPage>(`${threadUrl(friendId)}${query}`, { signal });
+}
+
+export async function getChatMessage(friendId: string, messageId: string, signal: AbortSignal) {
+  const query = new URLSearchParams({ message: messageId });
+  const result = await request<{ message: ChatMessage }>(`${threadUrl(friendId)}?${query}`, { signal });
+  return result.message;
 }
 
 export async function getChatSuggestions(friendId: string, signal: AbortSignal) {
