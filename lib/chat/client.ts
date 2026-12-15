@@ -3,6 +3,7 @@ import type { ChatMessage, ChatPage, UnreadThread } from "@/lib/chat/model";
 export const CHAT_POLL_MS = 5_000;
 
 export const unreadKey = (userId: string) => ["chat", userId, "unread"] as const;
+export const recentChatsKey = (userId: string) => ["chat", userId, "recent"] as const;
 export const conversationKey = (userId: string, friendId: string) =>
   ["chat", userId, "conversation", friendId] as const;
 
@@ -32,6 +33,11 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
 export async function getUnreadThreads(signal: AbortSignal) {
   const result = await request<{ threads: UnreadThread[] }>("/api/chat/unread", { signal });
   return result.threads;
+}
+
+export async function getRecentChatFriends(signal: AbortSignal) {
+  const result = await request<{ friendIds: string[] }>("/api/chat", { signal });
+  return result.friendIds;
 }
 
 function threadUrl(friendId: string) {

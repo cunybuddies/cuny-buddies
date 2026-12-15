@@ -13,6 +13,7 @@ vi.mock("@/lib/auth", () => ({ currentUserId: async () => auth.userId }));
 vi.mock("next/server", () => ({ connection: async () => {} }));
 
 const { GET, POST, PATCH } = await import("@/app/api/chat/[friendId]/route");
+const { GET: recentChats } = await import("@/app/api/chat/route");
 const { GET: unread } = await import("@/app/api/chat/unread/route");
 let server: MongoMemoryServer | undefined;
 
@@ -170,6 +171,28 @@ describe("chat API", () => {
     });
     await markRead("ana", outgoing.id);
     expect(await (await unread()).json()).toEqual({ friendIds: [], threads: [] });
+  });
+
+  it("keeps read conversations in recent message order and moves a sent reply to the top", async () => {
+    auth.userId = "ben";
+    await send("ana", "Older unread message");
+    auth.userId = "cy";
+    const { message } = await (await send("ana", "Newer message")).json();
+
+    auth.userId = "ana";
+    const recent = await recentChats();
+    expect(recent.headers.get("Cache-Control")).toBe("no-store");
+    expect(await recent.json()).toEqual({ friendIds: ["cy", "ben"] });
+    expect((await markRead("cy", message.id)).status).toBe(200);
+    expect(await (await recentChats()).json()).toEqual({ friendIds: ["cy", "ben"] });
+
+    expect((await send("ben", "New reply")).status).toBe(201);
+    expect(await (await recentChats()).json()).toEqual({ friendIds: ["ben", "cy"] });
+
+    await getDb().collection<{ _id: string }>(COLLECTIONS.friendships).deleteOne({ _id: pairId("ana", "ben") });
+    expect(await (await recentChats()).json()).toEqual({ friendIds: ["cy"] });
+    auth.userId = null;
+    expect((await recentChats()).status).toBe(401);
   });
 
   it("requires a signed-in participant with an accepted friendship", async () => {

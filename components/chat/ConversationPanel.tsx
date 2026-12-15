@@ -16,6 +16,7 @@ import {
   mergeMessages,
   postChatMessage,
   readChatThrough,
+  recentChatsKey,
   syncLatestMessages,
   unreadKey,
 } from "@/lib/chat/client";
@@ -117,7 +118,7 @@ export default function ConversationPanel({
 
   const send = useMutation({
     mutationFn: (input: { text: string; retryKey: string }) => postChatMessage(friendId, input),
-    onSuccess: (message) => {
+    onSuccess: async (message) => {
       retry.current = null;
       setDraft("");
       setSuggestionPreview(null);
@@ -127,6 +128,9 @@ export default function ConversationPanel({
         messages: mergeMessages(cached.messages, [message]),
       });
       void client.invalidateQueries({ queryKey: key, exact: true });
+      const recentChats = { queryKey: recentChatsKey(userId) };
+      await client.cancelQueries(recentChats);
+      void client.invalidateQueries(recentChats);
     },
     onError: handleAccessError,
   });

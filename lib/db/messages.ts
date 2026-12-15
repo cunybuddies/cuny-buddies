@@ -102,6 +102,26 @@ export async function markMessagesRead(me: string, friendId: string, through: st
   return true;
 }
 
+export async function listRecentChatFriends(me: string): Promise<string[]> {
+  const statuses = await listStatuses(me);
+  const friendsByPair = new Map(Object.keys(statuses)
+    .filter((friendId) => statuses[friendId] === "friends")
+    .map((friendId) => [pairId(me, friendId), friendId]));
+  if (friendsByPair.size === 0) return [];
+
+  const threads = await messages().aggregate<{ _id: string }>([
+    { $match: { friendshipId: { $in: [...friendsByPair.keys()] } } },
+    { $sort: { friendshipId: 1, createdAt: -1, _id: -1 } },
+    { $group: {
+      _id: "$friendshipId",
+      latest: { $first: "$_id" },
+      createdAt: { $first: "$createdAt" },
+    } },
+    { $sort: { createdAt: -1, latest: -1 } },
+  ]).toArray();
+  return threads.map(({ _id }) => friendsByPair.get(_id)!);
+}
+
 export async function listUnreadThreads(me: string): Promise<UnreadThread[]> {
   const [threads, statuses] = await Promise.all([
     messages().aggregate<{ _id: string; count: number; latest: ObjectId; createdAt: Date }>([
