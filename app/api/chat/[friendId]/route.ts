@@ -4,7 +4,7 @@ import { currentUserId } from "@/lib/auth";
 import { CHAT_MESSAGE_LIMIT } from "@/lib/chat/model";
 import { chatJson, parseChatBody } from "@/lib/chat/route-response";
 import { getFriendStatus } from "@/lib/db/friends";
-import { listMessages, markMessagesRead, sendMessage } from "@/lib/db/messages";
+import { getMessage, listMessages, markMessagesRead, sendMessage } from "@/lib/db/messages";
 import { getSchedules } from "@/lib/db/schedules";
 import { getUsers } from "@/lib/db/users";
 import { matchStudent, todayInNewYork } from "@/lib/matching";
@@ -46,6 +46,12 @@ export async function GET(request: Request, context: Context) {
   const user = await authorize(context);
   if (user instanceof Response) return user;
   const params = new URL(request.url).searchParams;
+  const messageId = params.get("message");
+  if (messageId !== null) {
+    if (!messageIdSchema.safeParse(messageId).success) return chatJson({ error: "Invalid message ID." }, 400);
+    const message = await getMessage(user.me, user.friendId, messageId);
+    return message ? chatJson({ message }) : chatJson({ error: "Message is unavailable." }, 404);
+  }
   const before = params.get("before");
   if (params.get("suggestion") === "1" && before === null) {
     return chatJson({ suggestions: await getSuggestions(user.me, user.friendId) });

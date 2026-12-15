@@ -29,3 +29,9 @@ describe("authkit proxy coverage for the signed-in APIs", () => {
     expect(middlewareAuth.unauthenticatedPaths).toContain(path);
   });
 });
+
+it("requires sign-in for the Chat page", () => {
+  const { middlewareAuth } = proxy as unknown as { middlewareAuth: { unauthenticatedPaths: string[] } };
+  expect(config.matcher).toContain("/chat/:path*");
+  expect(middlewareAuth.unauthenticatedPaths).not.toContain("/chat/:path*");
+});

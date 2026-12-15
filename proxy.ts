@@ -25,6 +25,7 @@ export const config = {
     "/api/friends/:path*",
     "/api/chat/:path*",
     "/api/avatar/:path*",
+    "/chat/:path*",
     "/friends/:path*",
     "/matches/:path*",
     "/me/:path*",

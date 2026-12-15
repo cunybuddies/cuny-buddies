@@ -9,6 +9,7 @@ import {
   CHAT_POLL_MS,
   chatAccessDenied,
   conversationKey,
+  getChatMessage,
   getChatPage,
   getChatSuggestions,
   isChatSuggestionList,
@@ -18,7 +19,7 @@ import {
   syncLatestMessages,
   unreadKey,
 } from "@/lib/chat/client";
-import { CHAT_MESSAGE_LIMIT, type ChatPage } from "@/lib/chat/model";
+import { CHAT_MESSAGE_LIMIT, type ChatMessage, type ChatPage } from "@/lib/chat/model";
 import { displayName, initials, type User } from "@/lib/types";
 
 type Conversation = ChatPage & { latest: string | null; denied?: true };
@@ -34,14 +35,28 @@ function subscribeToVisibility(onChange: () => void) {
 const isVisible = () => document.visibilityState === "visible";
 const initiallyVisible = () => false;
 
+function MessageText({ message, sender }: { message: ChatMessage; sender: string }) {
+  return (
+    <>
+      <span className="sr-only">{sender}</span>
+      <p className="text-sm whitespace-pre-wrap wrap-anywhere">{message.text}</p>
+      <time dateTime={message.createdAt} className="mt-1 block text-xs text-muted">
+        {messageTime.format(new Date(message.createdAt))}
+      </time>
+    </>
+  );
+}
+
 export default function ConversationPanel({
   friend,
   userId,
   unread,
+  messageId,
 }: {
   friend: User;
   userId: string;
   unread: boolean;
+  messageId: string | null;
 }) {
   const friendId = friend.id;
   const client = useQueryClient();
@@ -58,6 +73,7 @@ export default function ConversationPanel({
   const composer = useRef<HTMLTextAreaElement>(null);
   const scrollToBottom = useRef(true);
   const olderScrollHeight = useRef<number | null>(null);
+  const linkedMessageElement = useRef<HTMLElement | null>(null);
 
   const conversation = useQuery<Conversation>({
     queryKey: key,
@@ -146,18 +162,28 @@ export default function ConversationPanel({
   const data = conversation.data;
   const refetchConversation = conversation.refetch;
   const denied = data?.denied;
+  const messageInTranscript = data?.messages.some(({ id }) => id === messageId);
+  const linkedMessage = useQuery({
+    queryKey: [...key, "message", messageId],
+    queryFn: ({ signal }) => messageId ? getChatMessage(friendId, messageId, signal) : null,
+    enabled: Boolean(messageId && data && !denied && !messageInTranscript),
+  });
+  const separateMessage = messageInTranscript ? null : linkedMessage.data;
+  const focusLinkedMessage = (element: HTMLElement | null) => { linkedMessageElement.current = element; };
+
   useEffect(() => {
     if (visible && unread && !denied) void refetchConversation({ cancelRefetch: false });
   }, [visible, unread, denied, refetchConversation]);
 
   const latest = data?.latest;
   const syncedAt = conversation.dataUpdatedAt;
+  const { isFetchedAfterMount } = conversation;
   useEffect(() => {
-    if (!visible || !latest || markingRead || conversation.isError || readAttempt.current === syncedAt) return;
+    if (!visible || !latest || !isFetchedAfterMount || markingRead || conversation.isError || readAttempt.current === syncedAt) return;
     if (!unread && readThrough.current === latest) return;
     readAttempt.current = syncedAt;
     markRead(latest);
-  }, [visible, latest, markingRead, conversation.isError, syncedAt, unread, markRead]);
+  }, [visible, latest, isFetchedAfterMount, markingRead, conversation.isError, syncedAt, unread, markRead]);
 
   useLayoutEffect(() => {
     const element = transcript.current;
@@ -169,6 +195,14 @@ export default function ConversationPanel({
       element.scrollTop = element.scrollHeight;
     }
   }, [data?.messages]);
+
+  useLayoutEffect(() => {
+    const element = linkedMessageElement.current;
+    if (!messageId || !element) return;
+    scrollToBottom.current = false;
+    element.scrollIntoView({ block: "nearest" });
+    element.focus({ preventScroll: true });
+  }, [messageId, messageInTranscript, separateMessage]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -213,7 +247,7 @@ export default function ConversationPanel({
       <header className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3">
         <Avatar initials={initials(friend)} size="sm" />
         <h2 className="min-w-0 flex-1 text-base font-semibold wrap-anywhere">{name}</h2>
-        <Link href="/friends" scroll={false} className="rounded-sm text-sm font-medium text-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand">
+        <Link href="/chat" scroll={false} className="rounded-sm text-sm font-medium text-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-brand">
           Close chat
         </Link>
       </header>
@@ -222,6 +256,15 @@ export default function ConversationPanel({
         <p role="alert" className="p-4 text-sm text-muted">This conversation is unavailable.</p>
       ) : (
         <>
+          {separateMessage && (
+            <div ref={focusLinkedMessage} tabIndex={-1} className="mx-4 mt-4 rounded-xl border-2 border-brand bg-brand-soft px-3 py-2 text-brand-soft-fg">
+              <p className="mb-1 text-xs font-semibold">Linked message</p>
+              <MessageText message={separateMessage} sender={separateMessage.senderId === userId ? "You" : name} />
+            </div>
+          )}
+          {!messageInTranscript && linkedMessage.isError && (
+            <p role="status" className="px-4 pt-4 text-sm text-muted">This message is unavailable.</p>
+          )}
           <div
             ref={transcript}
             onScroll={(event) => {
@@ -253,13 +296,15 @@ export default function ConversationPanel({
             <ol className="grid gap-3" aria-label="Messages" aria-live="polite" aria-relevant="additions">
               {data?.messages.map((message) => {
                 const mine = message.senderId === userId;
+                const linked = message.id === messageId;
                 return (
-                  <li key={message.id} className={`max-w-[90%] rounded-xl px-3 py-2 ${mine ? "justify-self-end bg-brand-soft text-brand-soft-fg" : "justify-self-start bg-bg"}`}>
-                    <span className="sr-only">{mine ? "You" : name}</span>
-                    <p className="text-sm whitespace-pre-wrap wrap-anywhere">{message.text}</p>
-                    <time dateTime={message.createdAt} className="mt-1 block text-xs text-muted">
-                      {messageTime.format(new Date(message.createdAt))}
-                    </time>
+                  <li
+                    key={message.id}
+                    ref={linked ? focusLinkedMessage : undefined}
+                    tabIndex={linked ? -1 : undefined}
+                    className={`max-w-[90%] rounded-xl px-3 py-2 ${mine ? "justify-self-end bg-brand-soft text-brand-soft-fg" : "justify-self-start bg-bg"} ${linked ? "ring-2 ring-brand" : ""}`}
+                  >
+                    <MessageText message={message} sender={mine ? "You" : name} />
                   </li>
                 );
               })}
