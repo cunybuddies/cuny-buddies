@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Your schedule · CUNY Buddies" };
 
 async function SignedInSchedule() {
   await connection();
-  // The profile is saved at the step before; without it, onboarding restarts.
+  // The profile is saved at the socials step; without it, onboarding restarts.
   const user = await requireProfile();
   return <OnboardingSchedule owner={user.id} />;
 }
